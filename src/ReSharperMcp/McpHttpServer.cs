@@ -223,8 +223,17 @@ namespace ReSharperMcp
         {
             try
             {
+                if (!IsLocal(context.Request))
+                {
+                    context.Response.StatusCode = 403;
+                    context.Response.Close();
+                    return;
+                }
+
                 // CORS headers — support GET, POST, DELETE for Streamable HTTP transport
-                context.Response.Headers.Add("Access-Control-Allow-Origin", "*");
+                var origin = context.Request.Headers["Origin"];
+                if (origin != null)
+                    context.Response.Headers.Add("Access-Control-Allow-Origin", origin);
                 context.Response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
                 context.Response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, Accept, Mcp-Session-Id");
                 context.Response.Headers.Add("Access-Control-Expose-Headers", "Mcp-Session-Id");
@@ -282,6 +291,19 @@ namespace ReSharperMcp
                     // Ignore
                 }
             }
+        }
+
+        /// <summary>
+        /// Only local processes, and pages served from a loopback origin, may call the server.
+        /// A page from any other site would otherwise be able to read the solution through the user's browser.
+        /// </summary>
+        private static bool IsLocal(HttpListenerRequest request)
+        {
+            if (request.RemoteEndPoint == null || !IPAddress.IsLoopback(request.RemoteEndPoint.Address))
+                return false;
+
+            var origin = request.Headers["Origin"];
+            return origin == null || Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.IsLoopback;
         }
 
         private void HandlePost(HttpListenerContext context)
