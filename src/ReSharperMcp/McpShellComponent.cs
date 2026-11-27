@@ -24,6 +24,9 @@ namespace ReSharperMcp
         private readonly ILogger _logger;
         private readonly int _primaryPort;
         private bool _isPrimary;
+        // Keeps a peer's register and deregister requests to the primary in order.
+        private readonly object _registration = new object();
+        private int _pinging;
 
         public int Port => _server?.Port ?? 0;
 
@@ -84,24 +87,30 @@ namespace ReSharperMcp
         {
             if (_server == null) return;
 
-            // Always register locally
-            _server.RegisterSolution(solutionName, solutionPath, tools, handlers, health);
-            _logger.Info($"Registered solution '{solutionName}' locally on port {_server.Port}");
+            lock (_registration)
+            {
+                // Always register locally
+                _server.RegisterSolution(solutionName, solutionPath, tools, handlers, health);
+                _logger.Info($"Registered solution '{solutionName}' locally on port {_server.Port}");
 
-            // If we're a peer, also notify the primary server
-            if (!_isPrimary)
-                NotifyPrimary("internal/register", solutionName, solutionPath, tools);
+                // If we're a peer, also notify the primary server
+                if (!_isPrimary)
+                    NotifyPrimary("internal/register", solutionName, solutionPath, tools);
+            }
         }
 
         public void UnregisterSolution(string solutionPath)
         {
             if (_server == null) return;
 
-            _server.UnregisterSolution(solutionPath);
+            lock (_registration)
+            {
+                _server.UnregisterSolution(solutionPath);
 
-            // If we're a peer, also notify the primary server
-            if (!_isPrimary)
-                NotifyPrimaryDeregister(solutionPath);
+                // If we're a peer, also notify the primary server
+                if (!_isPrimary)
+                    NotifyPrimaryDeregister(solutionPath);
+            }
         }
 
         public void Dispose()
@@ -197,6 +206,20 @@ namespace ReSharperMcp
         {
             if (_server == null) return;
 
+            // Timer callbacks overlap when a tick outlasts the period.
+            if (Interlocked.Exchange(ref _pinging, 1) == 1) return;
+            try
+            {
+                Ping();
+            }
+            finally
+            {
+                Volatile.Write(ref _pinging, 0);
+            }
+        }
+
+        private void Ping()
+        {
             // For peers: check if the primary is still alive; if not, try to take over
             if (!_isPrimary)
             {
@@ -279,9 +302,10 @@ namespace ReSharperMcp
                         if (solution["path"]?.ToString() is { } path)
                             listed.Add(path);
 
-                foreach (var solution in _server.LocalSolutions())
-                    if (!listed.Contains(solution.Path))
-                        NotifyPrimary("internal/register", solution.Name, solution.Path, solution.Tools);
+                lock (_registration)
+                    foreach (var solution in _server.LocalSolutions())
+                        if (!string.IsNullOrEmpty(solution.Path) && !listed.Contains(solution.Path))
+                            NotifyPrimary("internal/register", solution.Name, solution.Path, solution.Tools);
             }
             catch (Exception ex)
             {
