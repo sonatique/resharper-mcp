@@ -95,6 +95,29 @@ Install the plugin from Rider: **Settings → Plugins → Marketplace** → sear
 
 The script builds the plugin and copies it to your local Rider plugin directory.
 
+### ReSharper in Visual Studio
+
+Requires ReSharper 2026.2 in Visual Studio 2026. In Visual Studio only the read-only tools are available.
+
+```powershell
+.\build-vs.ps1    # writes visual-studio\out\ReSharperMcp.CodeIntelligence.<version>.nupkg
+```
+
+To install it in your Visual Studio, open ReSharper Options, Environment, Extension Manager, add the folder
+`visual-studio\out` as a package source, then install `ReSharperMcp.CodeIntelligence` from ReSharper, Extension
+Manager, and restart Visual Studio.
+
+To try it without touching your Visual Studio, install it in an experimental hive. The installer must be the ReSharper
+offline installer (`JetBrains.ReSharper.<version>.Checked.exe`) of the version the package was built for:
+
+```powershell
+.\install-vs-hive.ps1 -Installer <path to the installer> -Solution <path to a .sln>
+```
+
+The server works with ReSharper in-process and out-of-process. Out-of-process, it runs in the `ReSharper.Backend`
+process that each Visual Studio window starts. Several Visual Studio windows share one endpoint, as several Rider
+instances do.
+
 ## MCP client configuration
 
 Add to your MCP client config (e.g. Claude Code `settings.json`):
