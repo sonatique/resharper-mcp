@@ -239,8 +239,8 @@ namespace ReSharperMcp.Tools
 
             var project = sourceFile.GetProject()?.Name ?? module.DisplayName;
 
-            return $"Project {project} is not loaded or restored in Rider (System.Object or List<T> does not resolve), "
-                + "so diagnostics are unavailable. Reload or restore the project in Rider, or use dotnet build.";
+            return $"Project {project} is not loaded or restored in {Host.Name} (System.Object or List<T> does not resolve), "
+                + $"so diagnostics are unavailable. Reload or restore the project in {Host.Name}, or use dotnet build.";
         }
 
         private static void Inspect(ITreeNode node, FileReport report)

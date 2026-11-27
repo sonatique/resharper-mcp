@@ -470,7 +470,7 @@ namespace ReSharperMcp
             {
                 Name = "list_solutions",
                 Description =
-                    "List all currently open solutions in Rider. " +
+                    $"List all currently open solutions in {Host.Name}. " +
                     "Use this to discover available solution names when multiple solutions are open.",
                 InputSchema = new
                 {
@@ -537,7 +537,7 @@ namespace ReSharperMcp
                     all.Add(new SolutionTarget { Name = p.SolutionName, Path = p.SolutionPath, IsLocal = false, PeerPort = p.Port });
 
                 if (all.Count == 0)
-                    return ToolError(request, "No solutions are currently open in Rider.");
+                    return ToolError(request, $"No solutions are currently open in {Host.Name}.");
 
                 SolutionTarget target;
 

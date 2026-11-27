@@ -122,8 +122,9 @@ namespace ReSharperMcp
             var root = roots.Workspace == roots.Directory ? roots.Directory ?? "?" : $"{roots.Directory} or {roots.Workspace}";
 
             if (Path.IsPathRooted(absolutePath) && File.Exists(absolutePath))
-                return $"File is on disk but in no project of {name}: {absolutePath}. Rider was asked to rescan it; "
-                    + "if a project includes it (e.g. by a glob), retry in a moment, otherwise add it to a project.";
+                return $"File is on disk but in no project of {name}: {absolutePath}. "
+                    + (Host.IsVisualStudio ? "If" : "Rider was asked to rescan it; if")
+                    + " a project includes it (e.g. by a glob), retry in a moment, otherwise add it to a project.";
 
             return $"File not found: {filePath}. It is not on disk under {root}, "
                 + $"and no file of {name} ends with that path.";

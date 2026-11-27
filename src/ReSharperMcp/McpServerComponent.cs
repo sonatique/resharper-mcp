@@ -216,8 +216,8 @@ namespace ReSharperMcp
         {
             var notes = new List<string>();
             if (disk.Stale.Count > 0)
-                notes.Add($"note: Rider's copy of {Listed(disk.Stale)} differs from disk (unsaved edits in Rider, or not "
-                    + "reloaded yet); results reflect Rider's copy");
+                notes.Add($"note: {Host.Name}'s copy of {Listed(disk.Stale)} differs from disk (unsaved edits in {Host.Name}, "
+                    + $"or not reloaded yet); results reflect {Host.Name}'s copy");
 
             var absent = disk.Absent.Where(requested.Contains).ToList();
             if (absent.Count > 0)

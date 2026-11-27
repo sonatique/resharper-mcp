@@ -38,7 +38,7 @@ namespace ReSharperMcp
     public string Label => HasBodies
       ? $"// decompiled by ReSharper from {PsiHelpers.AssemblyLabel(Type)}"
       : $"// metadata view of {PsiHelpers.AssemblyLabel(Type)}: signatures only. For method bodies, accept "
-        + "ReSharper's decompiler notice in Rider once (navigate into any compiled type).";
+        + $"ReSharper's decompiler notice in {Host.Name} once (navigate into any compiled type).";
 
     /// <returns><c>null</c> for source elements or when no translator is available.</returns>
     public static DecompiledSource? Of(ISolution solution, IDeclaredElement element)
