@@ -33,6 +33,8 @@ def main():
         ({"Host": f"evil.example:{port}"}, 403),
         ({"Origin": "https://evil.example"}, 403),
         ({"Origin": "null"}, 403),
+        ({"Sec-Fetch-Site": "cross-site"}, 403),
+        ({"Sec-Fetch-Site": "none"}, 200),
     ]
     failures = 0
     for headers, expected in cases:

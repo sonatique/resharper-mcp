@@ -312,6 +312,10 @@ namespace ReSharperMcp
             if (request.Url == null || !request.Url.IsLoopback)
                 return false;
 
+            // Browsers send no Origin on simple GETs, such as an <img> pointing here.
+            if (request.Headers["Sec-Fetch-Site"] == "cross-site")
+                return false;
+
             var origin = request.Headers["Origin"];
             return origin == null || Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.IsLoopback;
         }
