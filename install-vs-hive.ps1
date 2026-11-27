@@ -41,6 +41,7 @@ Set-Content -Path "$Settings\packages.config" -Encoding utf8 -Value `
 
 # Same layout as nuget install: the package next to its extracted folder.
 $Plugins = "$env:LOCALAPPDATA\JetBrains\plugins"
+New-Item -ItemType Directory -Force $Plugins | Out-Null
 Remove-Item "$Plugins\$Id.$Version" -Recurse -Force -ErrorAction Ignore
 Copy-Item $Package.FullName "$Plugins\$Id.$Version.nupkg" -Force
 Add-Type -AssemblyName System.IO.Compression.FileSystem

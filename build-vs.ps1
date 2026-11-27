@@ -6,6 +6,8 @@ Param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+# The quoting of NuspecProperties below needs Windows PowerShell's argument passing, also under pwsh 7.3+.
+$PSNativeCommandArgumentPassing = "Legacy"
 
 $Root = $PSScriptRoot
 $Project = "$Root\src\ReSharperMcp\ReSharperMcp.csproj"
