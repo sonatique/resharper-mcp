@@ -5,6 +5,7 @@ using System.Net;
 using System.Text;
 using System.Threading;
 using JetBrains.Application;
+using JetBrains.Application.Components;
 using JetBrains.Application.Parts;
 using JetBrains.Lifetimes;
 using JetBrains.Util;
@@ -26,11 +27,20 @@ namespace ReSharperMcp
 
         public int Port => _server?.Port ?? 0;
 
-        public McpShellComponent(Lifetime lifetime, ILogger logger)
+        public bool IsRunning => _server != null;
+
+        public McpShellComponent(Lifetime lifetime, IComponentContainer container, ILogger logger)
         {
             _logger = logger;
             var basePort = GetPort();
             _primaryPort = basePort;
+
+            if (!HostsPsi(container))
+            {
+                _logger.Info("ReSharper MCP server not started in devenv: ReSharper runs out of process, "
+                    + "and the backend process serves the tools");
+                return;
+            }
 
             // Try to bind the primary port; if taken, try subsequent ports
             for (var attempt = 0; attempt < MaxPortAttempts; attempt++)
@@ -264,6 +274,19 @@ namespace ReSharperMcp
             using (var response = (HttpWebResponse)request.GetResponse())
             using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
                 reader.ReadToEnd();
+        }
+
+        private bool HostsPsi(IComponentContainer container)
+        {
+            try
+            {
+                return Host.HostsPsi(container);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, ExceptionOrigin.Algorithmic, "ReSharper MCP could not tell whether ReSharper runs out of process");
+                return true;
+            }
         }
 
         private static int GetPort()

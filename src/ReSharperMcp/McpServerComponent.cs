@@ -45,6 +45,9 @@ namespace ReSharperMcp
             _lifetime = lifetime;
             _shellComponent = shellComponent;
             _logger = logger;
+            if (!shellComponent.IsRunning)
+                return;
+
             _caches = new Lazy<IPsiCachesState>(() => solution.TryGetComponent<IPsiCachesState>());
             _solutionPath = solution.SolutionFilePath?.FullPath ?? "";
             _root = SolutionRoot.Of(solution);
