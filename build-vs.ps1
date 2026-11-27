@@ -1,4 +1,4 @@
-# Builds the ReSharper for Visual Studio package: visual-studio\out\ReSharperMcp.<version>.nupkg
+# Builds the ReSharper for Visual Studio package: visual-studio\out\ReSharperMcp.CodeIntelligence.<version>.nupkg
 Param(
     [string] $SdkVersion = "2026.2.2",
     [string] $Version
@@ -31,4 +31,4 @@ dotnet pack $Project -c Release --no-build "-p:SdkVersion=$SdkVersion" `
     -o $Output
 if ($LASTEXITCODE -ne 0) { throw "Pack failed" }
 
-Write-Host "Package: $Output\ReSharperMcp.$Version.nupkg"
+Write-Host "Package: $Output\ReSharperMcp.CodeIntelligence.$Version.nupkg"
