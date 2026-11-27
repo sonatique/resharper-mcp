@@ -25,3 +25,4 @@ JetBrains.*.pem
 JetBrains.*.csexp
 JetBrains.*.consentOptions
 docs/
+visual-studio/out/
