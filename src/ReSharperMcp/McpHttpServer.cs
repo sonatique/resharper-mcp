@@ -296,10 +296,14 @@ namespace ReSharperMcp
         /// <summary>
         /// Only local processes, and pages served from a loopback origin, may call the server.
         /// A page from any other site would otherwise be able to read the solution through the user's browser.
+        /// The Host check stops DNS rebinding: http.sys accepts any Host header on the bound address.
         /// </summary>
         private static bool IsLocal(HttpListenerRequest request)
         {
             if (request.RemoteEndPoint == null || !IPAddress.IsLoopback(request.RemoteEndPoint.Address))
+                return false;
+
+            if (request.Url == null || !request.Url.IsLoopback)
                 return false;
 
             var origin = request.Headers["Origin"];
