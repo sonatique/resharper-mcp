@@ -40,6 +40,9 @@ namespace ReSharperMcp.Disk
   ///     by then (observed with <c>DocumentBindingUtil.SyncDocumentsWithFiles</c>). A document with unsaved edits is
   ///     never reconciled. A file that still differs is reported as such, and edit tools refuse it.
   ///   </para>
+  ///   <para>
+  ///     In Visual Studio there is no Rider frontend and the IDE reloads files itself: only the check and the wait run.
+  ///   </para>
   /// </remarks>
   public sealed class DiskSync
   {
@@ -87,7 +90,7 @@ namespace ReSharperMcp.Disk
       var before = await execution.Read(() => Check(suspects));
 
       var stale = before.Stale.Where(x => IsUnsettled(_stale, x)).ToList();
-      if (stale.Count > 0)
+      if (stale.Count > 0 && !Host.IsVisualStudio)
         await Reconcile(lifetime, stale);
 
       var absent = before.Absent.Where(x => IsUnsettled(_absent, x)).ToList();
@@ -99,7 +102,7 @@ namespace ReSharperMcp.Disk
         .Distinct()
         .ToList();
 
-      if (rescan.Count > 0)
+      if (rescan.Count > 0 && !Host.IsVisualStudio)
         await Refresh(lifetime, rescan);
 
       var waited = stale.Concat(absent.Where(named.Contains)).ToList();

@@ -107,6 +107,10 @@ namespace ReSharperMcp
         private void RegisterTool(IMcpTool tool, IShellLocks shellLocks, ISolution solution,
             List<ToolDefinition> tools, Dictionary<string, Func<JObject, object>> handlers)
         {
+            // Visual Studio gets the read-only tools only.
+            if (Host.IsVisualStudio && tool is IMcpWriteTool or IMcpAsyncTool or IMcpEditTool)
+                return;
+
             tools.Add(new ToolDefinition
             {
                 Name = tool.Name,
