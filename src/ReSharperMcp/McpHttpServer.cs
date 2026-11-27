@@ -76,6 +76,12 @@ namespace ReSharperMcp
             }
         }
 
+        internal List<SolutionRegistration> LocalSolutions()
+        {
+            lock (_lock)
+                return _solutions.Values.ToList();
+        }
+
         public void Start()
         {
             _running = true;

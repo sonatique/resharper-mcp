@@ -222,13 +222,21 @@ namespace ReSharperMcp
         /// </summary>
         private void TryPromoteToPrimary()
         {
+            string status;
             try
             {
-                // Check if the primary is still responding
-                PingServer(_primaryPort);
-                // Primary is alive — stay as peer
+                status = PingServer(_primaryPort);
             }
             catch
+            {
+                status = null;
+            }
+
+            if (status != null)
+            {
+                RegisterMissing(status);
+            }
+            else
             {
                 // Primary is unreachable — try to take over
                 _logger.Info($"Primary on port {_primaryPort} is unreachable — attempting to take over");
@@ -257,7 +265,31 @@ namespace ReSharperMcp
             }
         }
 
-        private void PingServer(int port)
+        /// <summary>
+        /// Registers again the local solutions the primary does not list. A peer that took over the primary port
+        /// starts with only its own solutions.
+        /// </summary>
+        private void RegisterMissing(string status)
+        {
+            try
+            {
+                var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (JObject.Parse(status)["result"]?["solutions"] is JArray solutions)
+                    foreach (var solution in solutions)
+                        if (solution["path"]?.ToString() is { } path)
+                            listed.Add(path);
+
+                foreach (var solution in _server.LocalSolutions())
+                    if (!listed.Contains(solution.Path))
+                        NotifyPrimary("internal/register", solution.Name, solution.Path, solution.Tools);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn($"Could not check this peer's registrations with the primary: {ex.Message}");
+            }
+        }
+
+        private string PingServer(int port)
         {
             var url = $"http://127.0.0.1:{port}/";
             var request = (HttpWebRequest)WebRequest.Create(url);
@@ -273,7 +305,7 @@ namespace ReSharperMcp
 
             using (var response = (HttpWebResponse)request.GetResponse())
             using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
-                reader.ReadToEnd();
+                return reader.ReadToEnd();
         }
 
         private bool HostsPsi(IComponentContainer container)
