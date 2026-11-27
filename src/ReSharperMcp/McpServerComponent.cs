@@ -9,6 +9,7 @@ using JetBrains.Application.Threading;
 using JetBrains.Lifetimes;
 using JetBrains.ProjectModel;
 using JetBrains.ReSharper.Feature.Services.CodeCleanup;
+using JetBrains.ReSharper.Feature.Services.ValueTracking.Impl;
 using JetBrains.ReSharper.Psi;
 using JetBrains.ReSharper.Psi.Caches;
 using JetBrains.ReSharper.Psi.Transactions;
@@ -84,6 +85,8 @@ namespace ReSharperMcp
             RegisterTool(new GetSymbolSourceTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new GetCallHierarchyTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new GetTypeHierarchyTool(solution), shellLocks, solution, tools, handlers);
+            RegisterTool(new ValueTrackingTool(solution, ValueTrackingDirections.Up), shellLocks, solution, tools, handlers);
+            RegisterTool(new ValueTrackingTool(solution, ValueTrackingDirections.Down), shellLocks, solution, tools, handlers);
             RegisterTool(new GetDiagnosticsTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new ListQuickFixesTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new ApplyQuickFixTool(solution), shellLocks, solution, tools, handlers);

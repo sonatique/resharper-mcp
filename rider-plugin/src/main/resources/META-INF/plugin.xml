@@ -27,6 +27,8 @@
       <li><b>get_symbol_source</b> — Get the full declaration source code of a symbol</li>
       <li><b>get_call_hierarchy</b> — Build an incoming/outgoing call hierarchy tree for a method</li>
       <li><b>get_type_hierarchy</b> — Get the inheritance hierarchy of a type (super/subtypes)</li>
+      <li><b>value_origin</b>: Where the values of a field, property, parameter, local or method result come from</li>
+      <li><b>value_destination</b>: Where those values go</li>
       <li><b>get_diagnostics</b> — Run daemon inspections on a file and report diagnostics with quick-fix availability</li>
       <li><b>list_quick_fixes</b> — List available ReSharper quick-fixes at a position</li>
       <li><b>apply_quick_fix</b> — Apply a ReSharper quick-fix at a position (write)</li>

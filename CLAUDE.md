@@ -99,6 +99,7 @@ it reverted a file the agent had just restored. `tests/live_disk_sync.py` checks
 | `get_symbol_source` | Get the full declaration source code of a symbol (not just a truncated snippet) |
 | `get_call_hierarchy` | Build a call hierarchy tree for a method: `incoming` (callers via `IFinder.FindReferences`) or `outgoing` (callees) |
 | `get_type_hierarchy` | Get the inheritance hierarchy of a type: `supertypes` (base/interfaces) or `subtypes` (`FindInheritors`) |
+| `value_origin` / `value_destination` | ReSharper's Value Origin / Destination tree (`ValueTrackingSessionEnvinonment`, `ValueTrackingFilteredModel`) |
 | `get_diagnostics` | Run the daemon (`DaemonHighlightingCollector`) on a file: severity, inspection id, message, location, quick-fix availability |
 | `list_quick_fixes` | List ReSharper quick-fixes (bulb actions) available at a position |
 | `complete_at` | Get code completion suggestions at a caret position (runs on the R# main thread) |
@@ -337,6 +338,7 @@ src/ReSharperMcp/
     GetSymbolSourceTool.cs             # get_symbol_source — full declaration source text
     GetCallHierarchyTool.cs            # get_call_hierarchy — incoming/outgoing call tree
     GetTypeHierarchyTool.cs            # get_type_hierarchy — supertype/subtype tree
+    ValueTrackingTool.cs               # value_origin, value_destination: value tracking tree
     GetDiagnosticsTool.cs              # get_diagnostics — daemon inspections with quick-fix availability
     ListQuickFixesTool.cs              # list_quick_fixes — bulb actions at a position
     CompleteAtTool.cs                  # complete_at — code completion suggestions (main-thread dispatch)

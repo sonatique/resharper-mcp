@@ -24,6 +24,8 @@ Supports C#, F#, VB, and any language with a ReSharper PSI implementation.
 | `get_symbol_source` | Get the full declaration source code of a symbol; decompiled source for symbols compiled into DLLs |
 | `get_call_hierarchy` | Build an incoming (callers) or outgoing (callees) call hierarchy tree for a method |
 | `get_type_hierarchy` | Get the inheritance hierarchy of a type: supertypes (base/interfaces) or subtypes |
+| `value_origin` | Where a field, property, parameter, local or method result gets its values: ReSharper's Value Origin tree |
+| `value_destination` | Where those values go: ReSharper's Value Destination tree |
 | `get_diagnostics` | Run daemon inspections on a file; reports severity, inspection id, message, location, and quick-fix availability |
 | `list_quick_fixes` | List the ReSharper quick-fixes (bulb actions) available at a position |
 | `complete_at` | Get code completion suggestions at a caret position |
