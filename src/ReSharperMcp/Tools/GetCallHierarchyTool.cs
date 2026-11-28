@@ -1,22 +1,31 @@
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Text;
 using JetBrains.Application.Progress;
+using JetBrains.DocumentModel;
 using JetBrains.ProjectModel;
+using JetBrains.ReSharper.Feature.Services.CallHierarchy;
+using JetBrains.ReSharper.Feature.Services.CallHierarchy.FindResults;
+using JetBrains.ReSharper.Feature.Services.Util;
 using JetBrains.ReSharper.Psi;
-using JetBrains.ReSharper.Psi.CSharp.Tree;
-using JetBrains.ReSharper.Psi.Search;
+using JetBrains.ReSharper.Psi.Resolve;
 using JetBrains.ReSharper.Psi.Tree;
 using Newtonsoft.Json.Linq;
 
 namespace ReSharperMcp.Tools
 {
+    /// <summary>
+    /// ReSharper's Inspect Incoming Calls and Outgoing Calls, expanded the way its call tree strategies expand them.
+    /// </summary>
     public class GetCallHierarchyTool : IMcpTool
     {
-        // Cap on the total number of nodes we add to the tree, to keep the
-        // operation bounded well inside the 30s R# read-lock budget.
         private const int NodeBudget = 300;
-
-        // Hard cap on the requested depth.
         private const int MaxDepthCap = 4;
+
+        // Each expansion is a solution-wide search; stop expanding well before the request timeout.
+        private static readonly TimeSpan TimeLimit = TimeSpan.FromSeconds(30);
 
         private readonly ISolution _solution;
 
@@ -25,30 +34,59 @@ namespace ReSharperMcp.Tools
         public string Name => "get_call_hierarchy";
 
         public string Description =>
-            "Build a call hierarchy tree for a method/function. " +
-            "'incoming' finds callers (who calls this method, recursively); " +
-            "'outgoing' finds callees (which methods this method calls, recursively). " +
-            "Provide either a symbolName (e.g. 'MyClass.MyMethod') or a file path with position (line/column), " +
-            "plus a 'direction'. Recursion is bounded by 'maxDepth' (default 2, capped at 4) and an internal node budget. " +
-            "Outgoing resolution is C#-specific; non-C# roots degrade gracefully.";
+            "Who calls a member ('incoming') or what it calls ('outgoing'), from ReSharper's own call tracking: calls "
+            + "through interfaces and base members, constructors, property accessors, event subscriptions and "
+            + "lambdas included. One line per caller or callee, indented by depth: incoming lines show the call site "
+            + "'path:line', outgoing lines the callee's declaration and the calling lines. '(N calls)' when called "
+            + "more than once. Outgoing virtual or interface calls list their implementations underneath. A member "
+            + "already expanded earlier in the tree is not expanded again. Provide symbolName or filePath+line+column "
+            + "plus 'direction'; pass 'symbols' for several in one call. Depth: maxDepth (default 2, capped at 4) and "
+            + "a node budget. Outgoing calls into compiled code (including calls through compiled interfaces "
+            + "such as IDisposable.Dispose) are counted, not listed, unless includeLibraries.";
 
         public object InputSchema => new
         {
             type = "object",
             properties = new
             {
-                symbolName = new { type = "string", description = "Method/function name to build the hierarchy from (e.g. 'MyClass.MyMethod', 'Namespace.MyClass.MyMethod'). Alternative to filePath+line+column." },
-                kind = new { type = "string", description = "Filter by symbol kind when using symbolName: 'type', 'method', 'property', 'field', 'event'. Helps disambiguate when multiple symbols share a name." },
-                filePath = new { type = "string", description = "Absolute path to the file containing the method" },
-                line = new { type = "integer", description = "1-based line number of the method" },
-                column = new { type = "integer", description = "1-based column number of the method" },
-                direction = new { type = "string", description = "'incoming' (callers of the method) or 'outgoing' (methods called by the method). Required." },
-                maxDepth = new { type = "integer", description = "How many levels deep to recurse (default 2, capped at 4)." }
+                symbolName = new { type = "string", description = "Member to start from (e.g. 'MyClass.MyMethod', 'Namespace.MyClass.MyProperty'). Alternative to filePath+line+column." },
+                kind = new { type = "string", description = "Filter by symbol kind when using symbolName: 'method', 'property', 'field', 'event'." },
+                filePath = new { type = "string", description = "Path to the file containing the member or a usage of it" },
+                line = new { type = "integer", description = "1-based line number" },
+                column = new { type = "integer", description = "1-based column number" },
+                direction = new { type = "string", description = "'incoming' (callers) or 'outgoing' (callees). Required." },
+                maxDepth = new { type = "integer", description = "How many levels deep to expand (default 2, capped at 4)." },
+                includeLibraries = new { type = "boolean", description = "Also list outgoing calls into compiled code (BCL, NuGet packages). Default: false; the footer counts them." },
+                symbols = new
+                {
+                    type = "array",
+                    description = "Several members in one call; each item has symbolName/kind or filePath/line/column. Top-level arguments apply to every item.",
+                    items = new
+                    {
+                        type = "object",
+                        properties = new
+                        {
+                            symbolName = new { type = "string" },
+                            kind = new { type = "string" },
+                            filePath = new { type = "string" },
+                            line = new { type = "integer" },
+                            column = new { type = "integer" }
+                        }
+                    }
+                }
             },
             required = new[] { "direction" }
         };
 
-        public object Execute(JObject arguments)
+        public object Execute(JObject arguments) =>
+            ExecuteAll(arguments, Stopwatch.StartNew());
+
+        // One clock for the whole batch, so that several items stay inside the request timeout.
+        private object ExecuteAll(JObject arguments, Stopwatch watch) =>
+            ToolBatch.Of(arguments, "symbols", item: "symbolName")?.Run(item => ExecuteSingle(item, watch))
+            ?? ExecuteSingle(arguments, watch);
+
+        private object ExecuteSingle(JObject arguments, Stopwatch watch)
         {
             var direction = arguments["direction"]?.ToString()?.Trim().ToLowerInvariant();
             if (direction != "incoming" && direction != "outgoing")
@@ -58,7 +96,7 @@ namespace ReSharperMcp.Tools
             if (maxDepth < 1) maxDepth = 1;
             if (maxDepth > MaxDepthCap) maxDepth = MaxDepthCap;
 
-            var (declaredElement, error) = PsiHelpers.ResolveFromArgs(
+            var (element, error) = PsiHelpers.ResolveFromArgs(
                 _solution,
                 arguments["symbolName"]?.ToString(),
                 arguments["kind"]?.ToString(),
@@ -67,270 +105,311 @@ namespace ReSharperMcp.Tools
                 arguments["column"]?.Value<int>() ?? 0);
 
             if (error != null) return error;
-            using var context = CompilationContexts.For(declaredElement);
-
-            // Only method/function-like elements have a call hierarchy.
-            if (!(declaredElement is IFunction function))
+            if (!(element is ITypeMember) || element is ITypeElement)
                 return new
                 {
-                    error = $"Symbol '{declaredElement.ShortName}' is a " +
-                            $"{declaredElement.GetElementType().PresentableName}, not a method/function. " +
-                            "Call hierarchy is only available for methods and functions."
+                    error = $"'{element.ShortName}' is a {element.GetElementType().PresentableName}; call hierarchy "
+                            + "needs a method, constructor, property, indexer, event or field."
                 };
 
-            var budget = new NodeBudgetCounter();
-            var visited = new HashSet<string>();
-            object note = null;
-
-            List<object> calls;
-            if (direction == "incoming")
+            using var context = CompilationContexts.For(element);
+            var incoming = direction == "incoming";
+            var psi = _solution.GetPsiServices();
+            var walk = new Walk
             {
-                calls = BuildIncoming(function, 0, maxDepth, visited, budget);
-            }
-            else
-            {
-                var decls = function.GetDeclarations();
-                ICSharpFunctionDeclaration csDecl = null;
-                foreach (var decl in decls)
-                {
-                    if (decl is ICSharpFunctionDeclaration f)
-                    {
-                        csDecl = f;
-                        break;
-                    }
-                }
-
-                if (csDecl == null)
-                {
-                    // Non-C# root (or no source declaration available): outgoing analysis
-                    // is C#-specific, so degrade gracefully with an empty list and a note.
-                    calls = new List<object>();
-                    note = "Outgoing call resolution is only supported for C# methods with an available source declaration.";
-                }
-                else
-                {
-                    calls = BuildOutgoing(csDecl, 0, maxDepth, visited, budget);
-                }
-            }
-
-            var result = new Dictionary<string, object>
-            {
-                ["symbol"] = function.ShortName,
-                ["qualifiedName"] = PsiHelpers.GetQualifiedName(function),
-                ["direction"] = direction,
-                ["maxDepth"] = maxDepth,
-                ["truncated"] = budget.Truncated,
-                ["calls"] = calls
+                Finder = CallHierarchyFinder.GetInstance(
+                    new CachingFinder(psi, psi.SearchDomainFactory.CreateSearchDomain(_solution, false))),
+                Root = SolutionRoot.Of(_solution),
+                Budget = NodeBudget,
+                MaxDepth = maxDepth,
+                Watch = watch,
+                IncludeLibraries = arguments["includeLibraries"]?.Value<bool>() ?? false
             };
 
-            if (note != null)
-                result["note"] = note;
+            var start = new DeclaredElementInstance<IDeclaredElement>(element);
+            var text = new StringBuilder()
+                .Append(incoming ? "incoming calls of " : "outgoing calls of ")
+                .Append(PsiHelpers.GetQualifiedName(element))
+                .Append("  ").Append(walk.Declaration(element)).AppendLine();
 
-            return result;
+            walk.Path.Add(element);
+            walk.Expanded.Add(element);
+            var results = incoming
+                ? walk.Finder.FindIncoming(start, NullProgressIndicator.Create())
+                : walk.Finder.FindOutgoing(start, NullProgressIndicator.Create());
+            var lines = walk.Write(text, results, 1, incoming);
+
+            if (lines == 0)
+                text.AppendLine(incoming ? "  (no callers)" : "  (no calls into this solution's code)");
+            if (walk.Hidden > 0)
+                text.AppendLine($"{walk.Hidden} calls into compiled code not listed; includeLibraries: true lists them.");
+            if (walk.TimedOut)
+                text.AppendLine($"stopped expanding after {TimeLimit.TotalSeconds:0} s; start again from a deeper member or lower maxDepth.");
+            else if (walk.Budget < 0)
+                text.AppendLine($"truncated: node budget of {NodeBudget} reached; start again from a deeper member.");
+            else if (walk.DepthReached)
+                text.AppendLine($"maxDepth {maxDepth} reached; raise it (up to {MaxDepthCap}) or start again from a leaf.");
+
+            return text.ToString().TrimEnd();
         }
 
-        // ---- Incoming (callers) -------------------------------------------------
-
-        private List<object> BuildIncoming(
-            IFunction function, int depth, int maxDepth, HashSet<string> visited, NodeBudgetCounter budget)
+        private sealed class Walk
         {
-            var children = new List<object>();
-            if (depth >= maxDepth || budget.Exhausted)
-                return children;
+            public CallHierarchyFinder Finder;
+            public SolutionRoot Root;
+            public int Budget;
+            public int MaxDepth;
+            public bool IncludeLibraries;
+            public int Hidden;
+            public bool DepthReached;
+            public bool TimedOut;
+            public Stopwatch Watch;
+            public readonly HashSet<IDeclaredElement> Path = new HashSet<IDeclaredElement>();
+            public readonly HashSet<IDeclaredElement> Expanded = new HashSet<IDeclaredElement>();
 
-            // Cycle detection: do not expand a function we are already expanding
-            // along the current path / have already expanded as a node.
-            var fqn = PsiHelpers.GetQualifiedName(function);
-            if (!visited.Add(fqn))
-                return children;
-
-            var psiServices = _solution.GetPsiServices();
-            var searchDomain = SearchDomainFactory.Instance.CreateSearchDomain(_solution, false);
-
-            // Dedup callers by their qualified name so the same calling method only
-            // appears once even if it calls the target multiple times.
-            var seenCallers = new HashSet<string>();
-            var callerEntries = new List<(IFunction callerFn, Dictionary<string, object> node)>();
-
-            psiServices.Finder.FindReferences(
-                function,
-                searchDomain,
-                new FindResultConsumer(findResult =>
+            public int Write(StringBuilder text, IEnumerable<CallHierarchyFindResult> results, int depth, bool incoming)
+            {
+                var lines = 0;
+                foreach (var group in results.GroupBy(result => result, Grouping.Instance).OrderBy(SortKey, Order.Instance))
                 {
-                    if (budget.Exhausted)
-                        return FindExecution.Stop;
-
-                    if (!(findResult is FindResultReference reference))
-                        return FindExecution.Continue;
-
-                    var refNode = reference.Reference.GetTreeNode();
-                    if (refNode == null)
-                        return FindExecution.Continue;
-
-                    // Treat the reference as a call only if it is the invoked expression
-                    // of an invocation; otherwise it's a plain reference (e.g. method group).
-                    var asExpr = refNode as ICSharpExpression;
-                    var isCall = asExpr != null && InvocationExpressionNavigator.GetByInvokedExpression(asExpr) != null;
-
-                    var callerFn = refNode.GetContainingNode<ICSharpFunctionDeclaration>()?.DeclaredElement;
-                    if (callerFn == null)
-                        return FindExecution.Continue;
-
-                    var callerFqn = PsiHelpers.GetQualifiedName(callerFn);
-                    if (!seenCallers.Add(callerFqn))
-                        return FindExecution.Continue;
-
-                    var node = BuildNode(callerFn, refNode, isCall, budget);
-                    if (node == null)
-                        return FindExecution.Continue;
-
-                    callerEntries.Add((callerFn, node));
-                    return FindExecution.Continue;
-                }),
-                NullProgressIndicator.Create());
-
-            foreach (var (callerFn, node) in callerEntries)
-            {
-                if (budget.Exhausted) break;
-                node["children"] = BuildIncoming(callerFn, depth + 1, maxDepth, visited, budget);
-                children.Add(node);
-            }
-
-            // Allow this function to be re-expanded along a different branch of the tree.
-            visited.Remove(fqn);
-
-            return children;
-        }
-
-        // ---- Outgoing (callees) -------------------------------------------------
-
-        private List<object> BuildOutgoing(
-            ICSharpFunctionDeclaration declaration, int depth, int maxDepth, HashSet<string> visited, NodeBudgetCounter budget)
-        {
-            var children = new List<object>();
-            if (depth >= maxDepth || budget.Exhausted)
-                return children;
-
-            var declElement = declaration.DeclaredElement;
-            var fqn = declElement != null ? PsiHelpers.GetQualifiedName(declElement) : null;
-            if (fqn != null && !visited.Add(fqn))
-                return children;
-
-            var body = declaration.Body;
-            if (body == null)
-            {
-                if (fqn != null) visited.Remove(fqn);
-                return children;
-            }
-
-            // Dedup callees by qualified name so the same callee appears once per parent.
-            var seenCallees = new HashSet<string>();
-            var calleeEntries = new List<(IFunction calleeFn, Dictionary<string, object> node)>();
-
-            foreach (var invocation in body.Descendants<IInvocationExpression>())
-            {
-                if (budget.Exhausted) break;
-
-                var reference = invocation.InvokedExpression as IReferenceExpression;
-                if (reference == null) continue;
-
-                var callee = reference.Reference.Resolve().DeclaredElement as IFunction;
-                if (callee == null) continue;
-
-                var calleeFqn = PsiHelpers.GetQualifiedName(callee);
-                if (!seenCallees.Add(calleeFqn))
-                    continue;
-
-                var node = BuildNode(callee, invocation, true, budget);
-                if (node == null) continue;
-
-                calleeEntries.Add((callee, node));
-            }
-
-            foreach (var (calleeFn, node) in calleeEntries)
-            {
-                if (budget.Exhausted) break;
-
-                // Recurse into the callee's C# declaration, if we can find one.
-                ICSharpFunctionDeclaration calleeDecl = null;
-                foreach (var d in calleeFn.GetDeclarations())
-                {
-                    if (d is ICSharpFunctionDeclaration f)
+                    var first = group.First();
+                    var element = ElementOf(first);
+                    // A discard ('_ = ...') reaches the engine as an unresolved reference.
+                    if (first is CallHierarchyFindResultOutgoingUnresolved && first.ReferenceElement?.GetText() == "_")
+                        continue;
+                    if (!incoming && !IncludeLibraries && IsCompiled(element))
                     {
-                        calleeDecl = f;
-                        break;
+                        Hidden += group.Count();
+                        continue;
                     }
+
+                    if (--Budget < 0) break;
+                    lines++;
+
+                    var indent = new string(' ', depth * 2);
+                    text.Append(indent).Append(Label(first, element));
+
+                    var sites = group.Select(result => result.ReferenceElement).Where(node => node != null)
+                        .OrderBy(Key, Order.Instance).ToList();
+                    var calls = sites.Select(Key).Distinct().Count();
+                    if (incoming || element == null)
+                        text.Append("  ").Append(Site(sites.FirstOrDefault()) ?? Declaration(element))
+                            .Append(calls > 1 ? CallLines(sites) : "");
+                    else
+                        text.Append("  ").Append(Declaration(element)).Append(CallLines(sites));
+                    if (calls > 1)
+                        text.Append($"  ({calls} calls)");
+
+                    // A virtual call node stands for its implementations, one of which may be the member itself.
+                    // A subscription expands into whoever raises the event.
+                    var frame = first switch
+                    {
+                        CallHierarchyFindResultOutgoingOverridableMember _ => null,
+                        CallHierarchyFindResultIncomingEventSubscription subscription => subscription.EventInstance.Element,
+                        _ => element
+                    };
+                    if (frame != null && Path.Contains(frame))
+                    {
+                        text.AppendLine("  (recursive)");
+                        continue;
+                    }
+
+                    if (frame != null && Expanded.Contains(frame))
+                    {
+                        text.AppendLine("  (expanded above)");
+                        continue;
+                    }
+
+                    text.AppendLine();
+                    var expandable = first is CallHierarchyFindResultOutgoingOverridableMember
+                                     || !(first is CallHierarchyFindResultOutgoingUnresolved) && !IsCompiled(element);
+                    if (!expandable) continue;
+                    if (depth >= MaxDepth)
+                    {
+                        DepthReached = true;
+                        continue;
+                    }
+
+                    if (Watch.Elapsed > TimeLimit)
+                    {
+                        TimedOut = true;
+                        continue;
+                    }
+
+                    var children = Expand(first);
+                    if (children == null) continue;
+
+                    if (frame != null) Expanded.Add(frame);
+                    if (frame != null) Path.Add(frame);
+                    Write(text, children, depth + 1, incoming);
+                    if (frame != null) Path.Remove(frame);
                 }
 
-                node["children"] = calleeDecl != null
-                    ? BuildOutgoing(calleeDecl, depth + 1, maxDepth, visited, budget)
-                    : new List<object>();
-
-                children.Add(node);
+                return lines;
             }
 
-            if (fqn != null) visited.Remove(fqn);
-
-            return children;
-        }
-
-        // ---- Node construction --------------------------------------------------
-
-        /// <summary>
-        /// Builds a call-hierarchy node for <paramref name="element"/>, locating it at
-        /// the position of <paramref name="siteNode"/> (the call/reference site). Charges
-        /// one unit against the node budget.
-        /// </summary>
-        private static Dictionary<string, object> BuildNode(
-            IDeclaredElement element, ITreeNode siteNode, bool isCall, NodeBudgetCounter budget)
-        {
-            if (element == null) return null;
-            if (!budget.TryConsume()) return null;
-
-            var node = new Dictionary<string, object>
+            // The engine returns results in no fixed order; sort by file and line so output is stable.
+            private static (string file, int line) SortKey(IGrouping<CallHierarchyFindResult, CallHierarchyFindResult> group)
             {
-                ["method"] = element.ShortName,
-                ["qualifiedName"] = PsiHelpers.GetQualifiedName(element),
-                ["kind"] = isCall ? "call" : "reference"
+                var sites = group.Select(result => result.ReferenceElement).Where(node => node != null).ToList();
+                if (sites.Count > 0)
+                    return sites.Select(Key).OrderBy(key => key, Order.Instance).First();
+
+                var declaration = DeclarationOf(ElementOf(group.First()));
+                return declaration == null ? ("\uffff", 0) : Key(declaration.GetSourceFile(), declaration.GetNameDocumentRange());
+            }
+
+            private static (string file, int line) Key(ITreeNode node) =>
+                Key(node.GetSourceFile(), TreeNodeExtensions.GetDocumentRange(node));
+
+            private static (string file, int line) Key(IPsiSourceFile file, DocumentRange range) =>
+                file != null && range.IsValid()
+                    ? (file.GetLocation().FullPath, PsiHelpers.GetLineColumn(range.StartOffset).line)
+                    : ("\uffff", 0);
+
+            /// <summary>The first declaration in source; an accessor without one of its own is declared by its property.</summary>
+            private static IDeclaration DeclarationOf(IDeclaredElement element)
+            {
+                if (element is IAccessor accessor && accessor.OwnerMember != null && accessor.GetDeclarations().Count == 0)
+                    element = accessor.OwnerMember;
+                return element?.GetDeclarations().FirstOrDefault(declaration => declaration.GetSourceFile() != null);
+            }
+
+            private ICollection<CallHierarchyFindResult> Expand(CallHierarchyFindResult result)
+            {
+                var pi = NullProgressIndicator.Create();
+                switch (result)
+                {
+                    case CallHierarchyFindResultIncomingDeclaredElement caller:
+                        return Finder.FindIncoming(caller.DeclaredElementInstance, pi);
+                    case CallHierarchyFindResultIncomingEventSubscription subscription:
+                        return Finder.FindIncoming(
+                            new DeclaredElementInstance<IDeclaredElement>(
+                                subscription.EventInstance.Element, subscription.EventInstance.Substitution), pi);
+                    case CallHierarchyFindResultIncomingInitializerOwner owner:
+                        return Finder.FindIncoming(owner.InitializerOwnerDeclaration, pi);
+                    case CallHierarchyFindResultOutgoingOverridableMember virtualCall:
+                        var site = virtualCall.ReferenceElement;
+                        var rule = site?.Language.TypeConversionRule(site);
+                        return rule == null
+                            ? null
+                            : Finder.FindImplementors(site.Language, rule, virtualCall.OverridableMemberInstance, pi);
+                    case CallHierarchyFindResultOutgoingTypeParameterConstructor typeParameter:
+                        return Finder.FindImplementingConstructors(typeParameter.TypeParameter, pi);
+                    case CallHierarchyFindResultOutgoingExpression expression:
+                        return Finder.FindOutgoing(expression.Expression, pi);
+                    case CallHierarchyFindResultOutgoingDeclaredElement callee:
+                        return Outgoing(callee.DeclaredElementInstance.Element, callee.DeclaredElementInstance.Substitution);
+                    case CallHierarchyFindResultOutgoingImplementorMember implementation:
+                        return Outgoing(implementation.DeclaredElementInstance.Element, implementation.DeclaredElementInstance.Substitution);
+                    case CallHierarchyFindResultOutgoingImplicitConstructor constructor:
+                        return Outgoing(constructor.DeclaredElementInstance.Element, constructor.DeclaredElementInstance.Substitution);
+                }
+
+                return null;
+            }
+
+            // Keeps the call's substitution, so generic callees expand with their type arguments.
+            private ICollection<CallHierarchyFindResult> Outgoing(IDeclaredElement callee, ISubstitution substitution) =>
+                IsCompiled(callee)
+                    ? null
+                    : Finder.FindOutgoing(new DeclaredElementInstance<IDeclaredElement>(callee, substitution), NullProgressIndicator.Create());
+
+            private static bool IsCompiled(IDeclaredElement element) =>
+                element != null && element.GetSourceFiles().IsEmpty;
+
+            private static IDeclaredElement ElementOf(CallHierarchyFindResult result) => result switch
+            {
+                CallHierarchyFindResultIncomingDeclaredElement caller => caller.DeclaredElementInstance.Element,
+                CallHierarchyFindResultIncomingEventSubscription subscription => subscription.ContainingElement,
+                CallHierarchyFindResultIncomingInitializerOwner owner => owner.InitializerOwnerDeclaration.DeclaredElement,
+                CallHierarchyFindResultOutgoingDeclaredElement callee => callee.DeclaredElementInstance.Element,
+                CallHierarchyFindResultOutgoingOverridableMember virtualCall => virtualCall.OverridableMemberInstance.Element,
+                CallHierarchyFindResultOutgoingImplementorMember implementation => implementation.DeclaredElementInstance.Element,
+                CallHierarchyFindResultOutgoingImplicitConstructor constructor => constructor.DeclaredElementInstance.Element,
+                _ => null
             };
 
-            if (siteNode != null)
+            private static string Label(CallHierarchyFindResult result, IDeclaredElement element) => result switch
             {
-                var sourceFile = siteNode.GetSourceFile();
-                var range = TreeNodeExtensions.GetDocumentRange(siteNode);
-                if (sourceFile != null && range.IsValid())
+                CallHierarchyFindResultIncomingEventSubscription subscription =>
+                    $"{MemberName(element)} subscribes to {subscription.EventInstance.Element.ShortName}",
+                CallHierarchyFindResultIncomingInitializerOwner _ => $"initializer of {MemberName(element)}",
+                CallHierarchyFindResultOutgoingOverridableMember _ => $"{MemberName(element)} (virtual)",
+                CallHierarchyFindResultOutgoingImplementorMember _ => $"implementation {MemberName(element)}",
+                CallHierarchyFindResultOutgoingTypeParameterConstructor typeParameter => $"new {typeParameter.TypeParameter.ShortName}()",
+                CallHierarchyFindResultOutgoingClosure _ => "lambda",
+                CallHierarchyFindResultOutgoingQuery _ => "query",
+                CallHierarchyFindResultOutgoingInitializer _ => "initializer",
+                CallHierarchyFindResultOutgoingUnresolved unresolved => $"unresolved {PsiHelpers.TruncateSnippet(unresolved.ReferenceElement?.GetText(), 60)}",
+                _ => MemberName(element)
+            };
+
+            private static string MemberName(IDeclaredElement element)
+            {
+                if (element == null) return "?";
+                if (element is IAccessor accessor && accessor.OwnerMember != null)
+                    return $"{MemberName(accessor.OwnerMember)} ({accessor.ShortName.Split('_')[0]})";
+                if (!(element is ITypeMember))
                 {
-                    var (line, column) = PsiHelpers.GetLineColumn(range.StartOffset);
-                    node["file"] = sourceFile.GetLocation().FullPath;
-                    node["line"] = line;
-                    node["column"] = column;
+                    // Local functions: name them inside their member.
+                    var owner = element.GetDeclarations().FirstOrDefault()?.GetContainingNode<ITypeMemberDeclaration>()?.DeclaredElement;
+                    return owner == null ? element.ShortName : $"{MemberName(owner)}.{element.ShortName}";
                 }
+
+                var type = ((ITypeMember)element).GetContainingType();
+                if (element is IConstructor) return $"new {type?.ShortName}";
+                return type == null ? element.ShortName : $"{type.ShortName}.{element.ShortName}";
             }
 
-            node["children"] = new List<object>();
-            return node;
+            public string Declaration(IDeclaredElement element)
+            {
+                if (element == null) return "";
+                var declaration = DeclarationOf(element);
+                if (declaration == null) return "[compiled]";
+                var (file, line) = Key(declaration.GetSourceFile(), declaration.GetNameDocumentRange());
+                return line == 0 ? "[compiled]" : $"{Root.Relative(file)}:{line}";
+            }
+
+            private string Site(ITreeNode node)
+            {
+                var file = node?.GetSourceFile();
+                if (file == null) return null;
+                var range = TreeNodeExtensions.GetDocumentRange(node);
+                return range.IsValid()
+                    ? $"{Root.Relative(file.GetLocation().FullPath)}:{PsiHelpers.GetLineColumn(range.StartOffset).line}"
+                    : null;
+            }
+
+            private static string CallLines(List<ITreeNode> sites)
+            {
+                var lines = sites
+                    .Select(node => TreeNodeExtensions.GetDocumentRange(node))
+                    .Where(range => range.IsValid())
+                    .Select(range => PsiHelpers.GetLineColumn(range.StartOffset).line)
+                    .Distinct()
+                    .OrderBy(line => line)
+                    .ToList();
+                return lines.Count == 0 ? "" : "  at line " + string.Join(", ", lines.Take(5)) + (lines.Count > 5 ? ", ..." : "");
+            }
         }
 
-        /// <summary>
-        /// Tracks the global node budget across the whole recursion to bound work.
-        /// </summary>
-        private class NodeBudgetCounter
+        private sealed class Order : IComparer<(string file, int line)>
         {
-            private int _remaining = NodeBudget;
-            public bool Truncated { get; private set; }
-
-            public bool Exhausted => _remaining <= 0;
-
-            public bool TryConsume()
+            public static readonly Order Instance = new Order();
+            public int Compare((string file, int line) x, (string file, int line) y)
             {
-                if (_remaining <= 0)
-                {
-                    Truncated = true;
-                    return false;
-                }
-                _remaining--;
-                return true;
+                var byFile = string.CompareOrdinal(x.file, y.file);
+                return byFile != 0 ? byFile : x.line.CompareTo(y.line);
             }
+        }
+
+        /// <summary>The grouping ReSharper's call tree uses: one node per caller or callee.</summary>
+        private sealed class Grouping : IEqualityComparer<CallHierarchyFindResult>
+        {
+            public static readonly Grouping Instance = new Grouping();
+            public bool Equals(CallHierarchyFindResult x, CallHierarchyFindResult y) => x != null && x.GroupingEquals(y);
+            public int GetHashCode(CallHierarchyFindResult result) => result.GetGroupingHashCode();
         }
     }
 }

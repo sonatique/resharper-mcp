@@ -22,7 +22,7 @@ Supports C#, F#, VB, and any language with a ReSharper PSI implementation.
 | `format_file` | Format, clean up, or apply code style to a file |
 | `flow` | Describe control flow of a method or type: execution steps, branches, loops, error paths, inlined call targets |
 | `get_symbol_source` | Get the full declaration source code of a symbol; decompiled source for symbols compiled into DLLs |
-| `get_call_hierarchy` | Build an incoming (callers) or outgoing (callees) call hierarchy tree for a method |
+| `get_call_hierarchy` | Callers or callees of a member, from ReSharper's call tracking: interface and base calls, constructors, accessors, events and lambdas included |
 | `get_type_hierarchy` | Get the inheritance hierarchy of a type: supertypes (base/interfaces) or subtypes |
 | `value_origin` | Where a field, property, parameter, local or method result gets its values: ReSharper's Value Origin tree |
 | `value_destination` | Where those values go: ReSharper's Value Destination tree |

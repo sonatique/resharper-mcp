@@ -97,7 +97,7 @@ it reverted a file the agent had just restored. `tests/live_disk_sync.py` checks
 | `fix_usings` | Fix missing C# using directives by resolving unresolved type references against the symbol cache |
 | `flow` | Describe control flow of a method or type: execution steps, branches, loops, error paths, inlined call targets, why-hints |
 | `get_symbol_source` | Get the full declaration source code of a symbol (not just a truncated snippet) |
-| `get_call_hierarchy` | Build a call hierarchy tree for a method: `incoming` (callers via `IFinder.FindReferences`) or `outgoing` (callees) |
+| `get_call_hierarchy` | ReSharper's Incoming / Outgoing Calls (`CallHierarchyFinder`) as an indented text tree; compiled callees counted unless `includeLibraries` |
 | `get_type_hierarchy` | Get the inheritance hierarchy of a type: `supertypes` (base/interfaces) or `subtypes` (`FindInheritors`) |
 | `value_origin` / `value_destination` | ReSharper's Value Origin / Destination tree (`ValueTrackingSessionEnvinonment`, `ValueTrackingFilteredModel`) |
 | `get_diagnostics` | Run the daemon (`DaemonHighlightingCollector`) on a file: severity, inspection id, message, location, quick-fix availability |
@@ -132,7 +132,7 @@ When multiple symbols match a name, tools return an **ambiguity error** listing 
 
 Most tools support batch mode — processing multiple inputs in a single tool call:
 
-- **Symbol-based tools** (`find_usages`, `get_symbol_info`, `find_implementations`, `go_to_definition`) accept a `symbols` array of objects, each with `{symbolName, kind, filePath, line, column}`.
+- **Symbol-based tools** (`find_usages`, `get_symbol_info`, `find_implementations`, `go_to_definition`, `get_call_hierarchy`) accept a `symbols` array of objects, each with `{symbolName, kind, filePath, line, column}`.
 - **File-based tools** (`get_file_errors`, `list_symbols_in_file`, `fix_usings`, `format_file`) accept a `filePaths` array of strings.
 - **`search_symbol`** accepts a `queries` array of strings.
 - **`browse_namespace`** accepts a `namespaceNames` array of strings.
