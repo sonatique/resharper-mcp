@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using JetBrains.Application.Components;
 using JetBrains.Application.Parts;
 using JetBrains.Application.Threading;
 using JetBrains.Lifetimes;
@@ -41,6 +42,7 @@ namespace ReSharperMcp
             IShellLocks shellLocks,
             McpShellComponent shellComponent,
             CodeCleanupSettingsComponent cleanupSettings,
+            IComponentContainer components,
             ILogger logger)
         {
             _lifetime = lifetime;
@@ -87,6 +89,7 @@ namespace ReSharperMcp
             RegisterTool(new GetTypeHierarchyTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new ValueTrackingTool(solution, ValueTrackingDirections.Up), shellLocks, solution, tools, handlers);
             RegisterTool(new ValueTrackingTool(solution, ValueTrackingDirections.Down), shellLocks, solution, tools, handlers);
+            RegisterTool(new NavigateToTool(solution, components), shellLocks, solution, tools, handlers);
             RegisterTool(new GetDiagnosticsTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new ListQuickFixesTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new ApplyQuickFixTool(solution), shellLocks, solution, tools, handlers);

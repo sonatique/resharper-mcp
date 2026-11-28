@@ -100,6 +100,7 @@ it reverted a file the agent had just restored. `tests/live_disk_sync.py` checks
 | `get_call_hierarchy` | ReSharper's Incoming / Outgoing Calls (`CallHierarchyFinder`) as an indented text tree; compiled callees counted unless `includeLibraries` |
 | `get_type_hierarchy` | Get the inheritance hierarchy of a type: `supertypes` (base/interfaces) or `subtypes` (`FindInheritors`) |
 | `value_origin` / `value_destination` | ReSharper's Value Origin / Destination tree (`ValueTrackingSessionEnvinonment`, `ValueTrackingFilteredModel`) |
+| `navigate_to` | ReSharper's Navigate To targets, run through the context searches behind the menu (`IRequestContextSearch` and friends) on a headless data context |
 | `get_diagnostics` | Run the daemon (`DaemonHighlightingCollector`) on a file: severity, inspection id, message, location, quick-fix availability |
 | `list_quick_fixes` | List ReSharper quick-fixes (bulb actions) available at a position |
 | `complete_at` | Get code completion suggestions at a caret position (runs on the R# main thread) |
@@ -132,7 +133,7 @@ When multiple symbols match a name, tools return an **ambiguity error** listing 
 
 Most tools support batch mode — processing multiple inputs in a single tool call:
 
-- **Symbol-based tools** (`find_usages`, `get_symbol_info`, `find_implementations`, `go_to_definition`, `get_call_hierarchy`) accept a `symbols` array of objects, each with `{symbolName, kind, filePath, line, column}`.
+- **Symbol-based tools** (`find_usages`, `get_symbol_info`, `find_implementations`, `go_to_definition`, `get_call_hierarchy`, `navigate_to`) accept a `symbols` array of objects, each with `{symbolName, kind, filePath, line, column}`.
 - **File-based tools** (`get_file_errors`, `list_symbols_in_file`, `fix_usings`, `format_file`) accept a `filePaths` array of strings.
 - **`search_symbol`** accepts a `queries` array of strings.
 - **`browse_namespace`** accepts a `namespaceNames` array of strings.
@@ -339,6 +340,7 @@ src/ReSharperMcp/
     GetCallHierarchyTool.cs            # get_call_hierarchy — incoming/outgoing call tree
     GetTypeHierarchyTool.cs            # get_type_hierarchy — supertype/subtype tree
     ValueTrackingTool.cs               # value_origin, value_destination: value tracking tree
+    NavigateToTool.cs                  # navigate_to: Navigate To targets (base, derived, overloads, ...)
     GetDiagnosticsTool.cs              # get_diagnostics — daemon inspections with quick-fix availability
     ListQuickFixesTool.cs              # list_quick_fixes — bulb actions at a position
     CompleteAtTool.cs                  # complete_at — code completion suggestions (main-thread dispatch)

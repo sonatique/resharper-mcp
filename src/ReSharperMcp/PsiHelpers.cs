@@ -495,6 +495,32 @@ namespace ReSharperMcp
             }
         }
 
+        /// <summary>'Type.Member' as agents pass it back: accessors as 'Type.Property (get)', local functions inside their member.</summary>
+        public static string MemberName(IDeclaredElement element)
+        {
+            if (element == null) return "?";
+            if (element is IAccessor accessor && accessor.OwnerMember != null)
+                return $"{MemberName(accessor.OwnerMember)} ({accessor.ShortName.Split('_')[0]})";
+            if (!(element is ITypeMember))
+            {
+                // Local functions: name them inside their member.
+                var owner = element.GetDeclarations().FirstOrDefault()?.GetContainingNode<ITypeMemberDeclaration>()?.DeclaredElement;
+                return owner == null ? element.ShortName : $"{MemberName(owner)}.{element.ShortName}";
+            }
+
+            var type = ((ITypeMember)element).GetContainingType();
+            if (element is IConstructor) return $"new {type?.ShortName}";
+            return type == null ? element.ShortName : $"{type.ShortName}.{element.ShortName}";
+        }
+
+        /// <summary>The first declaration in source; an accessor without one of its own is declared by its property.</summary>
+        public static IDeclaration SourceDeclaration(IDeclaredElement element)
+        {
+            if (element is IAccessor accessor && accessor.OwnerMember != null && accessor.GetDeclarations().Count == 0)
+                element = accessor.OwnerMember;
+            return element?.GetDeclarations().FirstOrDefault(declaration => declaration.GetSourceFile() != null);
+        }
+
         public static string GetQualifiedName(IDeclaredElement element)
         {
             var parts = new List<string> { element.ShortName };

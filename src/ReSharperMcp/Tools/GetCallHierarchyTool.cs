@@ -255,7 +255,7 @@ namespace ReSharperMcp.Tools
                 if (sites.Count > 0)
                     return sites.Select(Key).OrderBy(key => key, Order.Instance).First();
 
-                var declaration = DeclarationOf(ElementOf(group.First()));
+                var declaration = PsiHelpers.SourceDeclaration(ElementOf(group.First()));
                 return declaration == null ? ("\uffff", 0) : Key(declaration.GetSourceFile(), declaration.GetNameDocumentRange());
             }
 
@@ -266,14 +266,6 @@ namespace ReSharperMcp.Tools
                 file != null && range.IsValid()
                     ? (file.GetLocation().FullPath, PsiHelpers.GetLineColumn(range.StartOffset).line)
                     : ("\uffff", 0);
-
-            /// <summary>The first declaration in source; an accessor without one of its own is declared by its property.</summary>
-            private static IDeclaration DeclarationOf(IDeclaredElement element)
-            {
-                if (element is IAccessor accessor && accessor.OwnerMember != null && accessor.GetDeclarations().Count == 0)
-                    element = accessor.OwnerMember;
-                return element?.GetDeclarations().FirstOrDefault(declaration => declaration.GetSourceFile() != null);
-            }
 
             private ICollection<CallHierarchyFindResult> Expand(CallHierarchyFindResult result)
             {
@@ -333,39 +325,22 @@ namespace ReSharperMcp.Tools
             private static string Label(CallHierarchyFindResult result, IDeclaredElement element) => result switch
             {
                 CallHierarchyFindResultIncomingEventSubscription subscription =>
-                    $"{MemberName(element)} subscribes to {subscription.EventInstance.Element.ShortName}",
-                CallHierarchyFindResultIncomingInitializerOwner _ => $"initializer of {MemberName(element)}",
-                CallHierarchyFindResultOutgoingOverridableMember _ => $"{MemberName(element)} (virtual)",
-                CallHierarchyFindResultOutgoingImplementorMember _ => $"implementation {MemberName(element)}",
+                    $"{PsiHelpers.MemberName(element)} subscribes to {subscription.EventInstance.Element.ShortName}",
+                CallHierarchyFindResultIncomingInitializerOwner _ => $"initializer of {PsiHelpers.MemberName(element)}",
+                CallHierarchyFindResultOutgoingOverridableMember _ => $"{PsiHelpers.MemberName(element)} (virtual)",
+                CallHierarchyFindResultOutgoingImplementorMember _ => $"implementation {PsiHelpers.MemberName(element)}",
                 CallHierarchyFindResultOutgoingTypeParameterConstructor typeParameter => $"new {typeParameter.TypeParameter.ShortName}()",
                 CallHierarchyFindResultOutgoingClosure _ => "lambda",
                 CallHierarchyFindResultOutgoingQuery _ => "query",
                 CallHierarchyFindResultOutgoingInitializer _ => "initializer",
                 CallHierarchyFindResultOutgoingUnresolved unresolved => $"unresolved {PsiHelpers.TruncateSnippet(unresolved.ReferenceElement?.GetText(), 60)}",
-                _ => MemberName(element)
+                _ => PsiHelpers.MemberName(element)
             };
-
-            private static string MemberName(IDeclaredElement element)
-            {
-                if (element == null) return "?";
-                if (element is IAccessor accessor && accessor.OwnerMember != null)
-                    return $"{MemberName(accessor.OwnerMember)} ({accessor.ShortName.Split('_')[0]})";
-                if (!(element is ITypeMember))
-                {
-                    // Local functions: name them inside their member.
-                    var owner = element.GetDeclarations().FirstOrDefault()?.GetContainingNode<ITypeMemberDeclaration>()?.DeclaredElement;
-                    return owner == null ? element.ShortName : $"{MemberName(owner)}.{element.ShortName}";
-                }
-
-                var type = ((ITypeMember)element).GetContainingType();
-                if (element is IConstructor) return $"new {type?.ShortName}";
-                return type == null ? element.ShortName : $"{type.ShortName}.{element.ShortName}";
-            }
 
             public string Declaration(IDeclaredElement element)
             {
                 if (element == null) return "";
-                var declaration = DeclarationOf(element);
+                var declaration = PsiHelpers.SourceDeclaration(element);
                 if (declaration == null) return "[compiled]";
                 var (file, line) = Key(declaration.GetSourceFile(), declaration.GetNameDocumentRange());
                 return line == 0 ? "[compiled]" : $"{Root.Relative(file)}:{line}";

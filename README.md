@@ -26,6 +26,7 @@ Supports C#, F#, VB, and any language with a ReSharper PSI implementation.
 | `get_type_hierarchy` | Get the inheritance hierarchy of a type: supertypes (base/interfaces) or subtypes |
 | `value_origin` | Where a field, property, parameter, local or method result gets its values: ReSharper's Value Origin tree |
 | `value_destination` | Where those values go: ReSharper's Value Destination tree |
+| `navigate_to` | ReSharper's Navigate To: base, derived, implementations, type, overloads, extension methods, exposing and consuming APIs, referenced code, related files |
 | `get_diagnostics` | Run daemon inspections on a file; reports severity, inspection id, message, location, and quick-fix availability |
 | `list_quick_fixes` | List the ReSharper quick-fixes (bulb actions) available at a position |
 | `complete_at` | Get code completion suggestions at a caret position |
