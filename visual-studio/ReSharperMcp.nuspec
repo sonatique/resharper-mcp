@@ -10,7 +10,9 @@
     <description>Local MCP server inside ReSharper. Exposes find usages, call and type hierarchy, implementations, symbol search and navigation over HTTP on 127.0.0.1.</description>
     <tags>resharper mcp</tags>
     <dependencies>
-      <dependency id="Wave" version="[$wave$, $nextWave$)" />
+      <group targetFramework="net472">
+        <dependency id="Wave" version="[$wave$, $nextWave$)" />
+      </group>
     </dependencies>
   </metadata>
   <files>

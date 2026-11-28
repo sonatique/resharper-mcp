@@ -106,8 +106,8 @@ Requires ReSharper 2026.2 in Visual Studio 2026. In Visual Studio only the read-
 ```
 
 To install it in your Visual Studio, open ReSharper Options, Environment, Extension Manager, add the folder
-`visual-studio\out` as a package source, then install `ReSharperMcp.CodeIntelligence` from ReSharper, Extension
-Manager, and restart Visual Studio.
+`visual-studio\out` as a package source, then install "MCP Server for Code Intelligence" from ReSharper, Extension
+Manager. Close every Visual Studio window so that ReSharper applies it, then start Visual Studio again.
 
 To try it without touching your Visual Studio, install it in an experimental hive. The installer must be the ReSharper
 offline installer (`JetBrains.ReSharper.<version>.Checked.exe`) of the version the package was built for:
