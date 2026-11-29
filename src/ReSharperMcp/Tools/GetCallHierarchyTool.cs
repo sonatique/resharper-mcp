@@ -341,9 +341,14 @@ namespace ReSharperMcp.Tools
             {
                 if (element == null) return "";
                 var declaration = PsiHelpers.SourceDeclaration(element);
-                if (declaration == null) return "[compiled]";
-                var (file, line) = Key(declaration.GetSourceFile(), declaration.GetNameDocumentRange());
-                return line == 0 ? "[compiled]" : $"{Root.Relative(file)}:{line}";
+                var (file, line) = declaration == null
+                    ? ("", 0)
+                    : Key(declaration.GetSourceFile(), declaration.GetNameDocumentRange());
+                if (line != 0) return $"{Root.Relative(file)}:{line}";
+
+                // Declared only in generated code, such as a Razor component without a code-behind file.
+                var source = element.GetSourceFiles().FirstOrDefault();
+                return source != null ? Root.Relative(source.GetLocation().FullPath) : "[compiled]";
             }
 
             private string Site(ITreeNode node)
