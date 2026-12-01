@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using JetBrains.Application.DataContext;
 using JetBrains.Application.Progress;
 using JetBrains.Lifetimes;
@@ -45,8 +46,10 @@ namespace ReSharperMcp.Tools
                   + "result, back to constants and default values. "
                 : "Where the values of a symbol go (ReSharper's Value Destination): the tree of reads, arguments, "
                   + "assignments and returns that carry a field, property, parameter, local or method result onward. ")
+            + "One line per node, indented by depth: ReSharper's text for the expression or declaration and its "
+            + "'path:line'. A node reached again along another path is marked '(expanded above)' and not repeated. "
             + "Provide either symbolName or filePath+line+column. Depth is bounded by maxDepth (default 3, capped at "
-            + "6) and a node budget; a node marked expandable was not expanded and may lead further.";
+            + "6) and a node budget.";
 
         public object InputSchema => new
         {
@@ -99,68 +102,86 @@ namespace ReSharperMcp.Tools
             if (session?.RootNode == null)
                 return new { error = unavailable + (string.IsNullOrEmpty(text) ? "." : $": {text}") };
 
-            var model = new ValueTrackingFilteredModel(session, new ValueTrackingNodesFilter());
-            var budget = NodeBudget;
-            var root = Describe(session.RootNode);
-            root["children"] = Children(model, session.RootNode, maxDepth, ref budget);
-
-            return new Dictionary<string, object>
+            var walk = new Walk
             {
-                ["symbol"] = element.ShortName,
-                ["qualifiedName"] = PsiHelpers.GetQualifiedName(element),
-                ["direction"] = IsOrigin ? "origin" : "destination",
-                ["maxDepth"] = maxDepth,
-                ["truncated"] = budget < 0,
-                ["root"] = root
+                Model = new ValueTrackingFilteredModel(session, new ValueTrackingNodesFilter()),
+                Root = SolutionRoot.Of(_solution),
+                Budget = NodeBudget,
+                MaxDepth = maxDepth
             };
+            var output = new StringBuilder()
+                .Append(IsOrigin ? "value origin of " : "value destination of ")
+                .Append(PsiHelpers.MemberName(element))
+                .Append("  ").Append(walk.Location(session.RootNode)).AppendLine();
+
+            if (walk.Write(output, session.RootNode, 1) == 0)
+                output.AppendLine(IsOrigin ? "  (no origins found)" : "  (no destinations found)");
+            if (walk.Budget < 0)
+                output.AppendLine($"truncated: node budget of {NodeBudget} reached; start again from a deeper node.");
+            else if (walk.DepthReached)
+                output.AppendLine($"maxDepth {maxDepth} reached; raise it (up to {MaxDepthCap}) or start again from a leaf.");
+
+            return output.ToString().TrimEnd();
         }
 
-        private static List<object> Children(ValueTrackingFilteredModel model, IValueTrackingNode node, int depth, ref int budget)
+        private sealed class Walk
         {
-            var children = new List<object>();
+            public ValueTrackingFilteredModel Model;
+            public SolutionRoot Root;
+            public int Budget;
+            public int MaxDepth;
+            public bool DepthReached;
+            private readonly HashSet<string> _expanded = new HashSet<string>();
 
-            if (model.CanBeExpanded(node))
-                model.Expand(new[] { node }, NullProgressIndicator.Create());
-
-            // The filter leaves recursive nodes out, so a cycle ends as a leaf.
-            foreach (var child in model.GetChildren(node))
+            public int Write(StringBuilder text, IValueTrackingNode node, int depth)
             {
-                if (--budget < 0) break;
+                if (Model.CanBeExpanded(node))
+                    Model.Expand(new[] { node }, NullProgressIndicator.Create());
 
-                var entry = Describe(child);
-                if (depth > 1 && budget > 0)
-                    entry["children"] = Children(model, child, depth - 1, ref budget);
-                else if (model.CanBeExpanded(child))
-                    entry["expandable"] = true;
-                children.Add(entry);
-            }
-
-            return children;
-        }
-
-        private static Dictionary<string, object> Describe(IValueTrackingNode node)
-        {
-            var entry = new Dictionary<string, object>
-            {
-                ["text"] = node.Presentation?.GetPresentationRichText(node)?.Text,
-                ["kind"] = node.GetType().Name
-            };
-
-            var source = node.SourceElement;
-            var sourceFile = source?.GetSourceFile();
-            if (sourceFile != null)
-            {
-                var range = TreeNodeExtensions.GetDocumentRange(source);
-                if (range.IsValid())
+                var lines = 0;
+                // The filter leaves recursive nodes out, so a cycle ends as a leaf.
+                foreach (var child in Model.GetChildren(node))
                 {
-                    var (line, column) = PsiHelpers.GetLineColumn(range.StartOffset);
-                    entry["file"] = sourceFile.GetLocation().FullPath;
-                    entry["line"] = line;
-                    entry["column"] = column;
+                    if (--Budget < 0) break;
+                    lines++;
+
+                    var label = child.Presentation?.GetPresentationRichText(child)?.Text ?? child.GetType().Name;
+                    var location = Location(child);
+                    text.Append(' ', depth * 2).Append(label).Append(location.Length > 0 ? "  " + location : "");
+
+                    // The engine reaches the same expression along several paths; expand it once.
+                    var key = label + "@" + location;
+                    if (_expanded.Contains(key))
+                    {
+                        text.AppendLine("  (expanded above)");
+                        continue;
+                    }
+
+                    text.AppendLine();
+                    if (depth >= MaxDepth || Budget <= 0)
+                    {
+                        DepthReached |= Model.CanBeExpanded(child);
+                        continue;
+                    }
+
+                    _expanded.Add(key);
+                    Write(text, child, depth + 1);
                 }
+
+                return lines;
             }
 
-            return entry;
+            /// <summary>'path:line' of the node's expression or declaration; empty in generated code without a location.</summary>
+            public string Location(IValueTrackingNode node)
+            {
+                var source = node.SourceElement;
+                var file = source?.GetSourceFile();
+                if (file == null) return "";
+                var range = TreeNodeExtensions.GetDocumentRange(source);
+                return range.IsValid()
+                    ? $"{Root.Relative(file.GetLocation().FullPath)}:{PsiHelpers.GetLineColumn(range.StartOffset).line}"
+                    : "";
+            }
         }
     }
 }

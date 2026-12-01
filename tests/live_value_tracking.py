@@ -24,12 +24,7 @@ def main():
             {'Content-Type': 'application/json'},
         )
         with urllib.request.urlopen(request, timeout=130) as response:
-            return json.loads(json.load(response)['result']['content'][0]['text'])
-
-    def texts(node):
-        yield node['text']
-        for child in node.get('children', []):
-            yield from texts(child)
+            return json.load(response)['result']['content'][0]['text']
 
     origin = call('value_origin', symbolName='McpShellComponent._primaryPort', maxDepth=6)
     destination = call('value_destination', symbolName='McpShellComponent.GetPort')
@@ -37,10 +32,12 @@ def main():
     type_ = call('value_origin', symbolName='McpShellComponent')
 
     cases = [
-        ('origin reaches the DefaultPort constant', '23741' in texts(origin['root'])),
-        ('destination reaches the field', '_primaryPort = basePort' in texts(destination['root'])),
-        ('compiled symbol refused', 'not declared in a source file' in compiled.get('error', '')),
-        ('type refused', 'not available' in type_.get('error', '')),
+        ('origin reaches the DefaultPort constant', '\n        23741  ' in origin),
+        ('destination reaches the field', '_primaryPort = basePort  src' in destination),
+        ('one line per node, indented', origin.startswith('value origin of McpShellComponent._primaryPort')
+         and '\n  _primaryPort = basePort' in origin),
+        ('compiled symbol refused', 'not declared in a source file' in compiled),
+        ('type refused', 'not available' in type_),
     ]
     failures = 0
     for label, ok in cases:
