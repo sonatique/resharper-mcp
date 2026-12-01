@@ -66,7 +66,7 @@ Edit tools (`fix_usings`, `format_file`, `rename_symbol`, `generate_members`, `a
 
 Most tools support batch mode — processing multiple inputs in a single call. This reduces round-trips when querying several symbols or files at once:
 
-- **Symbol-based tools** (`find_usages`, `get_symbol_info`, `find_implementations`, `go_to_definition`) accept a `symbols` array of `{symbolName, kind, filePath, line, column}` objects.
+- **Symbol-based tools** (`find_usages`, `get_symbol_info`, `find_implementations`, `go_to_definition`, `get_call_hierarchy`, `navigate_to`) accept a `symbols` array of `{symbolName, kind, filePath, line, column}` objects.
 - **File-based tools** (`get_file_errors`, `list_symbols_in_file`, `fix_usings`, `format_file`) accept a `filePaths` array of strings.
 - **`search_symbol`** accepts a `queries` array of strings.
 - **`browse_namespace`** accepts a `namespaceNames` array of strings.
@@ -100,15 +100,50 @@ The script builds the plugin and copies it to your local Rider plugin directory.
 
 ### ReSharper in Visual Studio
 
-Requires ReSharper 2026.2 in Visual Studio 2026. In Visual Studio only the read-only tools are available.
+Requires ReSharper 2026.2 in Visual Studio 2026. In Visual Studio only the read-only tools are available: the table
+above without the write tools and `complete_at`.
+
+#### Set up with an agent
+
+Steps for a coding agent that sets this up on a Windows machine. Step 4 is for the person at the machine: it happens
+in ReSharper's own window, which has no command line.
+
+1. Check the requirements: Visual Studio 2026 with ReSharper 2026.2.x (Visual Studio menu Extensions, ReSharper,
+   Help, About). The package loads on ReSharper 2026.2 only.
+2. Download the latest package into a local folder:
+
+   ```powershell
+   $dir = "$env:LOCALAPPDATA\ReSharperMcp\packages"
+   New-Item -ItemType Directory -Force $dir | Out-Null
+   $release = Invoke-RestMethod https://api.github.com/repos/sonatique/resharper-mcp/releases/latest
+   $asset = $release.assets | Where-Object name -like "*.nupkg" | Select-Object -First 1
+   Invoke-WebRequest $asset.browser_download_url -OutFile "$dir\$($asset.name)"
+   ```
+
+3. Register the server in the MCP client as an HTTP server named `resharper` at `http://127.0.0.1:23741/` (see
+   [MCP client configuration](#mcp-client-configuration)). The tools appear in a session started after step 4.
+4. Ask the person to install the package:
+   1. In Visual Studio: Extensions, ReSharper, Extension Manager. Click Options, then Add: name `Local`, source the
+      folder from step 2. Save.
+   2. Back in Extension Manager, search for "MCP Server for Code Intelligence" and install it.
+   3. Close every Visual Studio window, and check in Task Manager that no `devenv.exe` or `ReSharper.Backend64c.exe`
+      is left: ReSharper applies the package then.
+   4. Start Visual Studio and open a solution.
+5. Check: `Invoke-RestMethod http://127.0.0.1:23741/health` lists the open solution with `indexing` false.
+
+Do not run a ReSharper installer and do not edit ReSharper's settings files: both can disturb ReSharper in an open
+Visual Studio.
+
+To update, download the new package into the same folder (step 2) and repeat step 4; Extension Manager offers it as an
+update.
+
+#### Build it yourself
 
 ```powershell
 .\build-vs.ps1    # writes visual-studio\out\ReSharperMcp.CodeIntelligence.<version>.nupkg
 ```
 
-To install it in your Visual Studio, open ReSharper Options, Environment, Extension Manager, add the folder
-`visual-studio\out` as a package source, then install "MCP Server for Code Intelligence" from ReSharper, Extension
-Manager. Close every Visual Studio window so that ReSharper applies it, then start Visual Studio again.
+Add `visual-studio\out` as the Extension Manager source in step 4 above.
 
 To try it without touching your Visual Studio, install it in an experimental hive. The installer must be the ReSharper
 offline installer (`JetBrains.ReSharper.<version>.Checked.exe`) of the version the package was built for:
@@ -136,7 +171,7 @@ Add to your MCP client config (e.g. Claude Code `settings.json`):
 }
 ```
 
-The server starts automatically when you open a solution in Rider.
+The server starts automatically when you open a solution in Rider or Visual Studio.
 
 Set `RESHARPER_MCP_PORT` environment variable to override the default port.
 
