@@ -80,6 +80,16 @@ Edit tools are refused while any suspect differs. Read tools get a note instead.
 it is an in-memory edit, the document counts as unsaved, and Rider's autosave later writes it over disk. Observed:
 it reverted a file the agent had just restored. `tests/live_disk_sync.py` checks for this.
 
+**Visual Studio does not save what an edit changes.** ReSharper leaves the changed documents unsaved in Visual Studio,
+so after a write tool `McpServerComponent` saves them through `DocumentOperationsImpl.SaveDocument` (Visual Studio's
+override saves through Visual Studio itself). A save sent right after the edit can reach Visual Studio before the edit
+and be lost, so it is repeated until the disk has the document's text (10 s). Saved are only documents whose text
+differs from disk right after the edit (a dry run leaves documents flagged unsaved with the disk's text). Never saved:
+documents with the user's own unsaved edits before the call (text different from disk, or file unreadable), and a
+document the user edits or another program writes during the save window; the result names each. `dryRun` counts only
+for tools whose schema declares it. Only `rename_symbol` and `fix_usings` are registered in Visual Studio;
+`tests/live_vs_edits.py` checks the saving.
+
 ## Tools
 
 | Tool | Description |

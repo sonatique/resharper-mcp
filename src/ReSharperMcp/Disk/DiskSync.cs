@@ -282,6 +282,31 @@ namespace ReSharperMcp.Disk
       }
     }
 
+    /// <summary>Whether the file on disk has this text; a file that cannot be read does not.</summary>
+    internal static bool HasText(string file, string text)
+    {
+      try
+      {
+        return Normalized(text) == Normalized(File.ReadAllText(file));
+      }
+      catch (Exception exception) when (exception is not OperationCanceledException)
+      {
+        return false;
+      }
+    }
+
+    internal static DateTime WriteTime(string file)
+    {
+      try
+      {
+        return File.GetLastWriteTimeUtc(file);
+      }
+      catch (Exception exception) when (exception is not OperationCanceledException)
+      {
+        return DateTime.MinValue;
+      }
+    }
+
     private static string Normalized(string text) =>
       text.TrimStart('﻿').Replace("\r\n", "\n");
 

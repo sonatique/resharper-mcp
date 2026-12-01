@@ -4,9 +4,13 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using JetBrains.Application.Changes;
 using JetBrains.Application.Components;
 using JetBrains.Application.Parts;
 using JetBrains.Application.Threading;
+using JetBrains.DocumentManagers.impl;
+using JetBrains.DocumentModel;
+using JetBrains.DocumentModel.Storage;
 using JetBrains.Lifetimes;
 using JetBrains.ProjectModel;
 using JetBrains.ReSharper.Feature.Services.CodeCleanup;
@@ -27,6 +31,8 @@ namespace ReSharperMcp
     public class McpServerComponent : IDisposable
     {
         private const int ToolTimeoutSeconds = 120;
+        private static readonly TimeSpan SaveTimeout = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan SavePoll = TimeSpan.FromMilliseconds(300);
         private readonly McpShellComponent _shellComponent;
         private readonly string _solutionPath;
         private readonly SolutionRoot _root;
@@ -116,8 +122,9 @@ namespace ReSharperMcp
         private void RegisterTool(IMcpTool tool, IShellLocks shellLocks, ISolution solution,
             List<ToolDefinition> tools, Dictionary<string, Func<JObject, object>> handlers)
         {
-            // Visual Studio gets the read-only tools only.
-            if (Host.IsVisualStudio && tool is IMcpWriteTool or IMcpAsyncTool or IMcpEditTool)
+            // Visual Studio gets the read-only tools and the edit tools tested there, which save what they change.
+            if (Host.IsVisualStudio && tool is IMcpWriteTool or IMcpAsyncTool or IMcpEditTool
+                && tool is not (RenameSymbolTool or FixUsingsTool))
                 return;
 
             tools.Add(new ToolDefinition
@@ -139,6 +146,11 @@ namespace ReSharperMcp
             using var request = Lifetime.Define(_lifetime, $"ReSharperMcp.{tool.Name}");
             using var timer = new CancellationTokenSource();
             var execution = new McpToolExecution(request.Lifetime, shellLocks, solution);
+            // Only a tool that declares dryRun honours it; another one would edit without saving.
+            var dryRun = args["dryRun"]?.Value<bool>() == true
+                         && JObject.FromObject(tool.InputSchema)["properties"]?["dryRun"] != null;
+            // Visual Studio keeps what an edit changes in its documents; Rider saves them by itself.
+            (DocumentOperationsImpl Operations, List<EditedDocument> Edited, List<string> Kept)? saving = null;
             var task = RunAsync();
             var timeout = Task.Delay(TimeSpan.FromSeconds(ToolTimeoutSeconds), timer.Token);
 
@@ -177,12 +189,23 @@ namespace ReSharperMcp
                     _ => execution.Read(() => tool.Execute(args)),
                 }).ConfigureAwait(false);
 
+                if (saving is { } edits)
+                    result = WithNotes(result, await SaveAsync(edits.Operations, edits.Edited, edits.Kept).ConfigureAwait(false));
+
                 return WithNotes(result, Notes(disk, requested));
             }
 
             Task<object> ExecuteWriteAsync() =>
                 shellLocks.ExecuteOrQueueReadLockAsync(request.Lifetime, $"ReSharperMcp.{tool.Name}", () =>
                 {
+                    var operations = Host.IsVisualStudio && !dryRun
+                        ? solution.TryGetComponent<IDocumentStorageHelpers>() as DocumentOperationsImpl
+                        : null;
+                    // The user's own edits: unsaved, and not the disk's text. A dry run leaves documents flagged
+                    // unsaved that still have the disk's text.
+                    var own = operations?.GetUnsavedDocuments()
+                        .Where(document => !DiskSync.HasText(FilePath(document, solution), document.GetText()))
+                        .ToDictionary(document => document, document => document.LastModificationStamp);
                     object result = null;
                     shellLocks.ExecuteWithWriteLock(() =>
                     {
@@ -202,24 +225,106 @@ namespace ReSharperMcp
                         }
                     });
 
+                    if (operations != null)
+                    {
+                        var unsaved = operations.GetUnsavedDocuments().ToList();
+                        var kept = unsaved
+                            .Where(document => own.TryGetValue(document, out var stamp) && stamp != document.LastModificationStamp)
+                            .Select(document => FilePath(document, solution)).ToList();
+                        var edited = unsaved.Where(document => !own.ContainsKey(document))
+                            .Select(document => new EditedDocument(document, FilePath(document, solution)))
+                            .Where(document => !DiskSync.HasText(document.Path, document.Document.GetText()))
+                            .ToList();
+                        saving = (operations, edited, kept);
+                    }
+
                     return result;
                 });
 
-            // An edit applied to Rider's old copy of a file would be saved over the newer text on disk.
+            // A save reaches Visual Studio after the edit's own changes, and one sent too early is lost: repeat it
+            // until the disk has the document's text. Stop for a file someone else writes, or the user edits, meanwhile.
+            async Task<List<string>> SaveAsync(DocumentOperationsImpl operations, List<EditedDocument> edited, List<string> kept)
+            {
+                var saved = new List<string>();
+                var written = new List<string>();
+                var typed = new List<string>();
+                var deadline = DateTime.UtcNow + SaveTimeout;
+                var pending = edited;
+                while (pending.Count > 0 && DateTime.UtcNow < deadline)
+                {
+                    pending = await shellLocks.ExecuteOrQueueReadLockAsync(request.Lifetime, "ReSharperMcp.Save", () =>
+                    {
+                        var left = new List<EditedDocument>();
+                        foreach (var document in pending)
+                        {
+                            if (document.Document.LastModificationStamp != document.Stamp)
+                                typed.Add(document.Path);
+                            else if (DiskSync.HasText(document.Path, document.Document.GetText()))
+                                saved.Add(document.Path);
+                            else if (DiskSync.WriteTime(document.Path) != document.DiskTime)
+                                written.Add(document.Path);
+                            else
+                            {
+                                operations.SaveDocument(document.Document);
+                                left.Add(document);
+                            }
+                        }
+
+                        return left;
+                    }).ConfigureAwait(false);
+                    if (pending.Count > 0)
+                        await Task.Delay(SavePoll).ConfigureAwait(false);
+                }
+
+                var notes = new List<string>();
+                if (saved.Count > 0)
+                    notes.Add($"saved {Listed(saved)}");
+                if (pending.Count > 0)
+                    notes.Add($"note: could not save {Listed(pending.Select(document => document.Path).ToList())}");
+                if (written.Count > 0)
+                    notes.Add($"note: not saved, because another program wrote them meanwhile: {Listed(written)}");
+                if (typed.Count > 0)
+                    notes.Add($"note: not saved, because they were edited in {Host.Name} meanwhile: {Listed(typed)}");
+                if (kept.Count > 0)
+                    notes.Add($"note: changed but not saved, because they already had unsaved edits in {Host.Name}: {Listed(kept)}");
+                return notes;
+            }
+
+            // An edit applied to the IDE's old copy of a file would be saved over the newer text on disk.
             string Refusal(DiskReport disk)
             {
-                if (tool is not IMcpEditTool || args["dryRun"]?.Value<bool>() == true)
+                if (tool is not IMcpEditTool || dryRun)
                     return null;
 
                 if (disk.Stale.Count == 0)
                     return null;
 
-                return $"Refused: {tool.Name} edits Rider's copy of files and saves it, and Rider's copy of these "
-                    + "differs from disk (unsaved edits in Rider, or Rider has not reloaded the file yet):"
+                return $"Refused: {tool.Name} edits {Host.Name}'s copy of files and saves it, and {Host.Name}'s copy "
+                    + $"of these differs from disk (unsaved edits in {Host.Name}, or not reloaded yet):"
                     + string.Concat(disk.Stale.Select(x => $"\n  {x}"))
-                    + "\nSave or revert unsaved edits in Rider, or re-run in a few seconds.";
+                    + $"\nSave or revert unsaved edits in {Host.Name}, or re-run in a few seconds.";
             }
         }
+
+        /// <summary>A document an edit changed, as it was right after the edit.</summary>
+        private sealed class EditedDocument
+        {
+            public EditedDocument(IDocument document, string path)
+            {
+                Document = document;
+                Path = path;
+                Stamp = document.LastModificationStamp;
+                DiskTime = DiskSync.WriteTime(path);
+            }
+
+            public IDocument Document { get; }
+            public string Path { get; }
+            public ModificationStamp Stamp { get; }
+            public DateTime DiskTime { get; }
+        }
+
+        private static string FilePath(IDocument document, ISolution solution) =>
+            document.GetPsiSourceFile(solution)?.GetLocation().FullPath ?? document.Moniker;
 
         private List<string> Notes(DiskReport disk, IReadOnlyList<string> requested)
         {

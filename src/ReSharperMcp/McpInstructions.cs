@@ -26,8 +26,10 @@ namespace ReSharperMcp
             + "every changed file in one call.\n"
             + "- find_usages prints rg-style 'path:line: code' lines; mode 'files' lists only the files.\n"
             + (Host.IsVisualStudio
-                ? "- Read-only: no tool edits files. Results reflect Visual Studio's copy of each file; a note names "
-                  + "files that differ from disk.\n"
+                ? "- Edits: rename_symbol (semantic, solution-wide; try dryRun first) and fix_usings change code "
+                  + "through ReSharper and save the files they change; prefer them to editing text. Check with "
+                  + "get_file_errors. Other tools are read-only. Results reflect Visual Studio's copy of each file; a "
+                  + "note names files that differ from disk.\n"
                 : "- Files edited on disk are reloaded before each call. Edit tools (fix_usings, format_file, "
                   + "rename_symbol, generate_members, apply_quick_fix, apply_suggestions) refuse while Rider's copy of "
                   + "a file differs from disk.\n")

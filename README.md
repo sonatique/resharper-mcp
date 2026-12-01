@@ -100,8 +100,9 @@ The script builds the plugin and copies it to your local Rider plugin directory.
 
 ### ReSharper in Visual Studio
 
-Requires ReSharper 2026.2 in Visual Studio 2026. In Visual Studio only the read-only tools are available: the table
-above without the write tools and `complete_at`.
+Requires ReSharper 2026.2 in Visual Studio 2026. Visual Studio gets the read-only tools above (without `complete_at`)
+and two edit tools, `rename_symbol` and `fix_usings`, which save the files they change. A file that already had unsaved
+edits in Visual Studio is changed but not saved, and the result names it.
 
 #### Set up with an agent
 
