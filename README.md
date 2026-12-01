@@ -177,6 +177,37 @@ Set `RESHARPER_MCP_PORT` environment variable to override the default port.
 
 With several solutions open, pass `solutionName`, or a `filePath` that picks one: an absolute path picks the solution whose git work tree contains it; a relative path picks the one solution where it exists (in several, the call asks for `solutionName`).
 
+### Point agents at the tools
+
+The `initialize` response carries a short guide that maps questions to tools (who calls what, where a value comes
+from, base and derived symbols, ...), and MCP clients pass it to the agent. While the IDE is closed there is no
+server, so the agent gets neither the tools nor the guide. Add this to the C# repository's agent instructions file
+(for example `AGENTS.md`), with the solution path filled in:
+
+```markdown
+## Code navigation
+
+This C# solution has ReSharper MCP (the `resharper` tools). For structure questions (architecture, who calls what,
+where a value comes from, base and derived types), use the `resharper` tools before text search or reading whole files.
+
+If the `resharper` tools are missing, the solution is not open in Visual Studio:
+1. Open it: `Invoke-Item "<path to the .sln or .slnx>"`.
+2. Wait until `Invoke-RestMethod http://127.0.0.1:23741/health` lists the solution with `indexing` false.
+3. Call a `resharper` tool again, or start a new session, so the client connects.
+```
+
+If the agent's client can run a command when a session starts, this one tells the agent at once whether the tools
+are ready:
+
+```powershell
+try {
+    $health = Invoke-RestMethod http://127.0.0.1:23741/health -TimeoutSec 2
+    "ReSharper MCP ready: " + (($health.solutions | ForEach-Object { "$($_.name) (indexing: $($_.indexing))" }) -join ", ")
+} catch {
+    "ReSharper MCP is not running: open the solution in Visual Studio first."
+}
+```
+
 ## Building
 
 ```bash

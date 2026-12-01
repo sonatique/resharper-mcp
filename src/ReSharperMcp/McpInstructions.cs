@@ -7,7 +7,17 @@ namespace ReSharperMcp
     public static class McpInstructions
     {
         public static string Text =>
-            $"ReSharper code intelligence for the solutions open in {Host.Name}.\n"
+            $"ReSharper code intelligence for the solutions open in {Host.Name}. For C# structure, prefer these "
+            + "tools to text search and reading whole files: they answer from ReSharper's semantic model, in a few "
+            + "compact lines.\n"
+            + "- Projects and their references: get_solution_structure. Declarations in a file: list_symbols_in_file.\n"
+            + "- Find a symbol: search_symbol. Its declaration and source: go_to_definition, get_symbol_source.\n"
+            + "- Who uses it: find_usages. Who calls it, or what it calls: get_call_hierarchy (through interfaces "
+            + "and base members too).\n"
+            + "- Where a value comes from or goes: value_origin, value_destination.\n"
+            + "- Base and derived symbols, implementations, overloads, the symbol's type, related files, APIs that "
+            + "take or return a type, what a member depends on: navigate_to.\n"
+            + "- What a method does, step by step: flow.\n"
             + "- File paths may be absolute, or relative to the repository root or the solution's folder.\n"
             + "- 'solutionName' is only needed when several solutions are open and no filePath picks one.\n"
             + "- Symbols may be named 'Type', 'Type.Member' or fully qualified; an ambiguous name returns its candidates. "
