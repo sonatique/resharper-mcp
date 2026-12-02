@@ -218,39 +218,45 @@ namespace ReSharperMcp
                         .Where(document => !DiskSync.HasText(FilePath(document, solution), document.GetText()))
                         .ToList();
                     object result = null;
-                    shellLocks.ExecuteWithWriteLock(() =>
+                    try
                     {
-                        if (!request.Lifetime.IsAlive)
-                            throw new OperationCanceledException();
-
-                        solution.GetPsiServices().Files.CommitAllDocuments();
-                        if (tool is IMcpSelfTransactingWriteTool)
+                        shellLocks.ExecuteWithWriteLock(() =>
                         {
-                            result = tool.Execute(args);
-                        }
-                        else
-                        {
-                            using var transaction = PsiTransactionCookie.CreateAutoCommitCookieWithCachesUpdate(
-                                solution.GetPsiServices(), $"ReSharperMcp.{tool.Name}");
-                            result = tool.Execute(args);
-                        }
-                    });
+                            if (!request.Lifetime.IsAlive)
+                                throw new OperationCanceledException();
 
-                    if (operations != null)
+                            solution.GetPsiServices().Files.CommitAllDocuments();
+                            if (tool is IMcpSelfTransactingWriteTool)
+                            {
+                                result = tool.Execute(args);
+                            }
+                            else
+                            {
+                                using var transaction = PsiTransactionCookie.CreateAutoCommitCookieWithCachesUpdate(
+                                    solution.GetPsiServices(), $"ReSharperMcp.{tool.Name}");
+                                result = tool.Execute(args);
+                            }
+                        });
+                    }
+                    // A tool that throws has its changes rolled back too, and those documents need their save as well.
+                    finally
                     {
-                        var touched = operations.GetUnsavedDocuments()
-                            .Where(document => !before.TryGetValue(document, out var stamp) || stamp != document.LastModificationStamp)
-                            .ToList();
-                        var kept = touched.Where(own.Contains).Select(document => FilePath(document, solution)).ToList();
-                        var edited = touched.Where(document => !own.Contains(document))
-                            .Select(document => new EditedDocument(document, FilePath(document, solution)))
-                            .ToList();
-                        // A rolled-back change (a dry run, a conflict search) leaves documents flagged unsaved with
-                        // the disk's text, and Visual Studio stops reloading them from disk: each gets one save. Some
-                        // keep the flag however often they are saved, so it is not repeated.
-                        foreach (var document in edited.Where(document => document.SameAsDisk))
-                            operations.SaveDocument(document.Document);
-                        saving = (operations, edited.Where(document => !document.SameAsDisk && !dryRun).ToList(), kept);
+                        if (operations != null)
+                        {
+                            var touched = operations.GetUnsavedDocuments()
+                                .Where(document => !before.TryGetValue(document, out var stamp) || stamp != document.LastModificationStamp)
+                                .ToList();
+                            var kept = touched.Where(own.Contains).Select(document => FilePath(document, solution)).ToList();
+                            var edited = touched.Where(document => !own.Contains(document))
+                                .Select(document => new EditedDocument(document, FilePath(document, solution)))
+                                .ToList();
+                            // A rolled-back change (a dry run, a conflict search) leaves documents flagged unsaved with
+                            // the disk's text, and Visual Studio stops reloading them from disk: each gets one save. Some
+                            // keep the flag however often they are saved, so it is not repeated.
+                            foreach (var document in edited.Where(document => document.SameAsDisk))
+                                operations.SaveDocument(document.Document);
+                            saving = (operations, edited.Where(document => !document.SameAsDisk && !dryRun).ToList(), kept);
+                        }
                     }
 
                     return result;

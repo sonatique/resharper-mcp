@@ -89,7 +89,7 @@ it reverted a file the agent had just restored. `tests/live_disk_sync.py` checks
 so after a write tool `McpServerComponent` saves them through `DocumentOperationsImpl.SaveDocument` (Visual Studio's
 override saves through Visual Studio itself). A save sent right after the edit can reach Visual Studio before the edit
 and be lost, so it is repeated until the disk has the document's text (10 s). Saved are only documents the call changed.
-One left with the disk's text (a dry run or a conflict search rolls its change back, and Visual Studio then stops
+One left with the disk's text (a dry run, a conflict search or a failing tool rolls its change back, and Visual Studio then stops
 reloading it from disk) gets a single save to clear its unsaved flag: some keep the flag however often they are saved.
 Never saved: documents with the user's own unsaved edits before the call (text different from disk, line endings
 included, or file unreadable), and a document the user edits or another program writes during the save window; the
