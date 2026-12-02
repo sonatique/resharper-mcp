@@ -94,7 +94,7 @@ reloading it from disk) gets a single save to clear its unsaved flag: some keep 
 Never saved: documents with the user's own unsaved edits before the call (text different from disk, line endings
 included, or file unreadable), and a document the user edits or another program writes during the save window; the
 result names each. `dryRun` counts only for tools whose schema declares it. Only `rename_symbol`, `safe_delete`,
-`change_signature`, `move_to_namespace`, `move_to_folder` and `fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` checks the saving.
+`change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file` and `fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` checks the saving.
 
 ## Tools
 
@@ -134,6 +134,7 @@ Mutation-capable tools (main-thread execution, with dispatch controlled by the m
 | `change_signature` | `IMcpSelfTransactingWriteTool` | `ClrChangeSignatureModel` edited directly, then `ChangeSignatureRefactoring`; adds a conflict for removed parameters still used in any body of the hierarchy, which ReSharper's own search misses |
 | `move_to_namespace` | `IMcpSelfTransactingWriteTool` | `MoveToNamespaceWorkflow` with a `MoveToNamespaceDataProvider` set before `Initialize` (no page); adds conflicts for a type of the same name in the target and a target that is a type, which ReSharper does not check |
 | `move_to_folder` | `IMcpSelfTransactingWriteTool` | `MoveToFolderWorkflow` on the files (a solution-explorer data context) with a `MoveToFolderDataProvider`, flat; a new target folder created inside the rolled-back transaction; refuses a file name the target already has, which ReSharper overwrites when forced, and a project folder missing on disk |
+| `move_to_file` | `IMcpSelfTransactingWriteTool` | `MoveToFileWorkflow` with a `MoveToFileDataProvider` set before `Initialize` (no page); a type alone in its file gets the file renamed; refuses a file name the folder already has, since the rename deletes a file of that name the project does not list; no `SuccessfulFinish`, which opens the new file in the editor |
 
 > `complete_at` is logically read-only but implements `IMcpSelfTransactingWriteTool` solely to obtain main-thread dispatch (the completion engine asserts the R# main thread); it performs no writes.
 
@@ -381,6 +382,7 @@ src/ReSharperMcp/
     ChangeSignatureTool.cs             # change_signature: ReSharper's Change Signature model and refactoring
     MoveToNamespaceTool.cs             # move_to_namespace: ReSharper's Move to Namespace workflow, headless
     MoveToFolderTool.cs                # move_to_folder: ReSharper's Move to Folder workflow on files, headless
+    MoveToFileTool.cs                  # move_to_file: ReSharper's Move to Another File workflow, headless
     RefactoringConflicts.cs            # Conflicts as 'severity: description  path:line' lines
   HeadlessContext.cs                   # The data context the editor would give with the caret on a symbol
 ```

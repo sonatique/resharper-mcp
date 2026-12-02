@@ -42,6 +42,7 @@
       <li><b>change_signature</b>: Change Signature: name, return type and parameters, at every call and override (write)</li>
       <li><b>move_to_namespace</b>: Move to Namespace: a type's namespace, with the using directives of every file that uses it (write)</li>
       <li><b>move_to_folder</b>: Move to Folder: files to another folder, with their namespaces and the using directives of the files that use them (write)</li>
+      <li><b>move_to_file</b>: Move to Another File: a type to its own file in the same folder (write)</li>
     </ul>
 
     <p>Supports C#, F#, VB, and any language with a ReSharper PSI implementation.</p>

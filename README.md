@@ -44,6 +44,7 @@ Write tools (modify source — require a write lock):
 | `change_signature` | ReSharper's Change Signature: new name, return type and parameter list (add with a value for existing calls, remove, reorder, rename, retype), updating every call and override; refuses on conflicts and on removed parameters still used in a body |
 | `move_to_namespace` | ReSharper's Move to Namespace: a type's namespace declaration changes and every file using it gets the using directives it needs; refuses on a type of the same name in the target (`force` overrides); `dryRun` reports conflicts |
 | `move_to_folder` | ReSharper's Move to Folder: files of one project move to another folder (created if missing), their namespaces follow it, and files using their types get the using directives they need; refuses a file name the target already has; `dryRun` reports conflicts |
+| `move_to_file` | ReSharper's Move to Another File: a type declaration moves to a new file in the same folder (named after the type by default) with the namespace and using directives it needs; a type alone in its file gets the file renamed; refuses a file name the folder already has |
 
 ### Symbol resolution
 
@@ -106,8 +107,8 @@ The script builds the plugin and copies it to your local Rider plugin directory.
 ### ReSharper in Visual Studio
 
 Requires ReSharper 2026.2 in Visual Studio 2026. Visual Studio gets the read-only tools above (without `complete_at`)
-and six edit tools, `rename_symbol`, `safe_delete`, `change_signature`, `move_to_namespace`, `move_to_folder` and `fix_usings`, which
-save the files they change. A file that already had unsaved edits in Visual Studio is changed but not saved, and the result names it.
+and seven edit tools, `rename_symbol`, `safe_delete`, `change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file` and
+`fix_usings`, which save the files they change. A file that already had unsaved edits in Visual Studio is changed but not saved, and the result names it.
 
 #### Set up with an agent
 
