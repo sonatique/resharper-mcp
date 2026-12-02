@@ -1,7 +1,7 @@
 <idea-plugin require-restart="true">
   <id>com.j-light.resharper-mcp</id>
   <name>MCP Server for Code Intelligence</name>
-  <version>0.12.4</version>
+  <version>0.12.5</version>
   <vendor email="j.light.developer@gmail.com" url="https://plugins.jetbrains.com/vendor/j-light">Joshua Light</vendor>
   <idea-version since-build="253" />
   <depends>com.intellij.modules.rider</depends>
@@ -37,6 +37,8 @@
       <li><b>generate_members</b> — Generate members on a type, e.g. constructors and overrides (write)</li>
       <li><b>complete_at</b> — Get code completion suggestions at a position</li>
       <li><b>apply_suggestions</b> — Apply inspection quick-fixes file-wide by id, e.g. convert to primary constructor (write)</li>
+      <li><b>safe_delete</b>: Safe Delete of a member, type or parameter; refuses while usages would break (write)</li>
+      <li><b>change_signature</b>: Change Signature: name, return type and parameters, at every call and override (write)</li>
     </ul>
 
     <p>Supports C#, F#, VB, and any language with a ReSharper PSI implementation.</p>
