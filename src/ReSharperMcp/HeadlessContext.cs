@@ -51,5 +51,15 @@ namespace ReSharperMcp
 
             return solution.GetComponent<DataContexts>().CreateWithoutDataRules(lifetime, rules);
         }
+
+        /// <summary>The data context of a selection in the solution explorer, for the features that act on files and folders.</summary>
+        public static IDataContext Create(ISolution solution, IComponentContainer components, IProjectModelElement[] items, Lifetime lifetime)
+        {
+            var rules = DataRules
+                .AddRule("ReSharperMcp", ProjectModelDataConstants.SOLUTION, solution)
+                .AddRule("ReSharperMcp", ApplicationDataConstants.ComponentContainerForFactoring, new ComponentContainerForFactoring(components))
+                .AddRule("ReSharperMcp", ProjectModelDataConstants.PROJECT_MODEL_ELEMENTS, items);
+            return solution.GetComponent<DataContexts>().CreateWithoutDataRules(lifetime, rules);
+        }
     }
 }

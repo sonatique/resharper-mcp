@@ -11,13 +11,13 @@ namespace ReSharperMcp.Tools
     internal static class RefactoringConflicts
     {
         /// <returns><c>null</c> when the search itself failed.</returns>
-        public static List<string> Lines(ConflictSearchResult result, ISolution solution)
-        {
-            if (result == null || result.Failed)
-                return null;
+        public static List<string> Lines(ConflictSearchResult result, ISolution solution) =>
+            result == null || result.Failed ? null : Lines(result.Conflicts, solution);
 
+        public static List<string> Lines(IEnumerable<IConflict> conflicts, ISolution solution)
+        {
             var root = SolutionRoot.Of(solution);
-            return result.Conflicts
+            return conflicts
                 .Where(conflict => conflict.IsValid)
                 .Select(conflict => $"{conflict.Severity.ToString().ToLowerInvariant()}: {conflict.Description}{Location(conflict, solution, root)}")
                 .Distinct()
