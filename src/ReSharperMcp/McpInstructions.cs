@@ -31,7 +31,8 @@ namespace ReSharperMcp
             + (Host.IsVisualStudio
                 ? "- Edits: rename_symbol (semantic, solution-wide; try dryRun first), safe_delete (refuses while "
                   + "usages would break; removes a parameter's arguments at every call), change_signature (parameters "
-                  + "added, removed, reordered or retyped at every call and override) and fix_usings change code "
+                  + "added, removed, reordered or retyped at every call and override), move_to_namespace (a type's "
+                  + "namespace, with the using directives of the files that use it) and fix_usings change code "
                   + "through ReSharper and save the files they change; prefer them to editing text. Check with "
                   + "inspect_code, minSeverity 'error', wait 60. Other tools are read-only. Results reflect Visual Studio's copy of each file; a "
                   + "note names files that differ from disk.\n"
