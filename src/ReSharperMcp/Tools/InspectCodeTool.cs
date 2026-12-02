@@ -8,7 +8,10 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using JetBrains.Application;
+using JetBrains.DocumentModel;
 using JetBrains.ProjectModel;
+using JetBrains.ReSharper.Daemon;
+using JetBrains.ReSharper.Daemon.SolutionAnalysis;
 using JetBrains.ReSharper.Daemon.SolutionAnalysis.RunInspection;
 using JetBrains.ReSharper.Feature.Services.Daemon;
 using JetBrains.ReSharper.Psi;
@@ -20,14 +23,16 @@ using Newtonsoft.Json.Linq;
 namespace ReSharperMcp.Tools
 {
     /// <summary>
-    /// ReSharper's Inspect Code over a scope: the files its own action picks, each run through the daemon in its own
-    /// interruptible read, several at a time.
+    /// ReSharper's Inspect Code over a scope: the files its own action picks. Solution-wide analysis answers at once
+    /// when it is on; otherwise each file runs through the daemon in its own interruptible read, several at a time.
     /// </summary>
     public class InspectCodeTool : IMcpAsyncTool
     {
         private const int DefaultMaxIssues = 100;
+        private const int ListedPending = 5;
         // Under the server's 120 s limit, with room for the disk sync before the call.
-        private static readonly TimeSpan TimeLimit = TimeSpan.FromSeconds(90);
+        private const int DefaultSeconds = 90;
+        private static readonly TimeSpan Poll = TimeSpan.FromSeconds(1);
         private static readonly int Parallelism = Math.Max(1, Environment.ProcessorCount / 2);
 
         private readonly ISolution _solution;
@@ -37,11 +42,14 @@ namespace ReSharperMcp.Tools
         public string Name => "inspect_code";
 
         public string Description =>
-            "ReSharper's Inspect Code: runs its inspections over the whole solution, or over the projects, folders and "
-            + "files in 'scope', and lists every issue at or above 'minSeverity' (default 'warning'), errors first, as "
+            "ReSharper's Inspect Code: lists every issue at or above 'minSeverity' (default 'warning') in the whole "
+            + "solution, or in the projects, folders and files in 'scope', errors first, as "
             + "'path:line:column: severity inspectionId: message'. With minSeverity 'error' it is the solution-wide "
             + "compile check after an edit: it also finds callers in other files that the edit broke, and type errors "
-            + "get_file_errors does not see. Skips files ReSharper's settings exclude, and generated code.";
+            + "get_file_errors does not see. When ReSharper's solution-wide analysis is on, it answers at once from it, "
+            + "with the share of files that are current; files still being analyzed are left out and listed, and "
+            + "'wait' gives the analysis time to finish them. Otherwise it inspects the files itself, for up to "
+            + $"{DefaultSeconds} s or 'wait'. Skips files ReSharper's settings exclude, and generated code.";
 
         public object InputSchema => new
         {
@@ -63,6 +71,13 @@ namespace ReSharperMcp.Tools
                 {
                     type = "integer",
                     description = $"Maximum issues to list (the counts always cover all of them). Default: {DefaultMaxIssues}."
+                },
+                wait = new
+                {
+                    type = "integer",
+                    description = $"Seconds to give the analysis before answering, up to {McpToolExecution.MaxWaitSeconds}; "
+                                  + "the answer comes as soon as it is complete. A long wait sends progress messages. "
+                                  + $"Default: 0 with solution-wide analysis, else {DefaultSeconds}."
                 }
             }
         };
@@ -78,6 +93,7 @@ namespace ReSharperMcp.Tools
             if (minSeverity == null)
                 return new { error = $"Unknown minSeverity '{severityText}': use 'error', 'warning', 'suggestion' or 'hint'." };
             var maxIssues = arguments["maxIssues"]?.Value<int>() is { } max && max > 0 ? max : DefaultMaxIssues;
+            var wait = TimeSpan.FromSeconds(McpServerComponent.Wait(arguments));
             var scope = (arguments["scope"] as JArray)?.Select(item => item.ToString()).Where(item => item.Length > 0).ToList()
                         ?? new List<string>();
 
@@ -85,6 +101,11 @@ namespace ReSharperMcp.Tools
             if (error != null)
                 return new { error };
 
+            var (analysis, reason) = await execution.Read(() => Analysis(minSeverity.Value)).ConfigureAwait(false);
+            if (analysis != null)
+                return await FromAnalysis(analysis, files, skipped, minSeverity.Value, maxIssues, wait, watch, execution).ConfigureAwait(false);
+
+            var limit = TimeSpan.FromSeconds(Math.Max(DefaultSeconds, wait.TotalSeconds));
             var issues = new ConcurrentBag<Issue>();
             var failures = new ConcurrentBag<string>();
             var next = -1;
@@ -92,7 +113,7 @@ namespace ReSharperMcp.Tools
             await Task.WhenAll(Enumerable.Range(0, Parallelism).Select(async _ =>
             {
                 int index;
-                while (watch.Elapsed < TimeLimit && (index = Interlocked.Increment(ref next)) < files.Count)
+                while (watch.Elapsed < limit && (index = Interlocked.Increment(ref next)) < files.Count)
                 {
                     var file = files[index];
                     var (found, failure) = await execution.Read(() => Inspect(file, minSeverity.Value)).ConfigureAwait(false);
@@ -100,11 +121,122 @@ namespace ReSharperMcp.Tools
                         issues.Add(issue);
                     if (failure != null)
                         failures.Add(failure);
-                    Interlocked.Increment(ref inspected);
+                    execution.Progress($"inspected {Interlocked.Increment(ref inspected)} of {files.Count} files");
                 }
             })).ConfigureAwait(false);
 
-            return Render(issues, files.Count, inspected, skipped, failures.ToList(), minSeverity.Value, maxIssues, watch.Elapsed);
+            var notes = new List<string>();
+            if (inspected < files.Count)
+                notes.Add($"stopped after {limit.TotalSeconds:0} s: {files.Count - inspected} of {files.Count} files not "
+                          + "inspected; narrow 'scope' or raise 'wait'");
+            if (reason != null)
+                notes.Add(reason);
+            if (failures.Count > 0)
+                notes.Add($"could not inspect {failures.Count} file{(failures.Count == 1 ? "" : "s")}; first: {failures.First()}");
+
+            var header = $"inspected {inspected} file{(inspected == 1 ? "" : "s")} in {watch.Elapsed.TotalSeconds:0} s";
+            return Render(header, issues, notes, skipped, minSeverity.Value, maxIssues);
+        }
+
+        /// <returns>
+        /// The solution-wide analysis when it can answer for this severity; otherwise null, and why, if the caller
+        /// should hear it.
+        /// </returns>
+        private (SolutionAnalysisManager Manager, string Reason) Analysis(Severity minSeverity)
+        {
+            var configuration = SolutionAnalysisConfiguration.GetInstance(_solution);
+            if (configuration == null || !configuration.Enabled.Value)
+                return (null, $"solution-wide analysis is off in {Host.Name}; with it on, inspect_code answers at once");
+            if (!configuration.Loaded.Value)
+                return (null, "solution-wide analysis is still loading");
+            // The analysis keeps errors and warnings only.
+            if (minSeverity < Severity.WARNING)
+                return (null, null);
+            if (minSeverity == Severity.WARNING && configuration.WarningsMode.Value == SweaWarningsMode.DoNotShowAndDoNotRun)
+                return (null, "solution-wide analysis does not collect warnings (its warnings setting)");
+
+            var manager = SolutionAnalysisManager.GetInstance(_solution);
+            return (manager?.IssueSet != null ? manager : null, null);
+        }
+
+        private async Task<object> FromAnalysis(SolutionAnalysisManager manager, List<List<IPsiSourceFile>> files,
+            List<string> skipped, Severity minSeverity, int maxIssues, TimeSpan wait, Stopwatch watch, McpToolExecution execution)
+        {
+            // Right after a change, files count as up to date until the analysis reaches them; Completed is false meanwhile.
+            var configuration = SolutionAnalysisConfiguration.GetInstance(_solution);
+            while (watch.Elapsed < wait && !configuration.Paused.Value)
+            {
+                var pending = await execution.Read(() => files.Count(file => !Current(manager, file))).ConfigureAwait(false);
+                if (pending == 0 && configuration.Completed.Value)
+                    break;
+                execution.Progress(State(false, files.Count - pending, files.Count));
+                await Task.Delay(Poll).ConfigureAwait(false);
+            }
+
+            var (issues, late, completed) = await execution.Read(() => Collect(manager, files, minSeverity)).ConfigureAwait(false);
+            var root = SolutionRoot.Of(_solution);
+            var notes = new List<string>();
+            if (late.Count > 0)
+                notes.Add($"still being analyzed, so not in this answer: {string.Join(", ", late.Take(ListedPending).Select(root.Relative))}"
+                          + (late.Count > ListedPending ? $" (+{late.Count - ListedPending} more)" : ""));
+            if (!completed)
+                notes.Add(configuration.Paused.Value
+                    ? $"the analysis is paused in {Host.Name}"
+                    : (late.Count > 0 ? "other files may change too" : "files may still change") + "; 'wait' gives the analysis time to finish");
+
+            return Render(State(completed, files.Count - late.Count, files.Count), issues, notes, skipped, minSeverity, maxIssues);
+        }
+
+        private static string State(bool completed, int current, int total) =>
+            $"solution-wide analysis{(completed ? "" : " still running")}: "
+            + $"{(total == 0 ? 100 : current * 100 / total)}% of files current ({current} of {total})";
+
+        private static bool Current(SolutionAnalysisManager manager, List<IPsiSourceFile> file) =>
+            file.Where(x => x.IsValid()).All(manager.IsFileUpToDate);
+
+        /// <returns>
+        /// The issues of the files the analysis has finished, the paths of the others, and whether it has finished.
+        /// </returns>
+        private (List<Issue> Issues, List<string> Late, bool Completed) Collect(SolutionAnalysisManager manager,
+            List<List<IPsiSourceFile>> files, Severity minSeverity)
+        {
+            var completed = SolutionAnalysisConfiguration.GetInstance(_solution).Completed.Value;
+            var issues = new List<Issue>();
+            var late = new List<string>();
+            var all = manager.IssueSet.AllIssues;
+            all.RunOperationWithLock(() =>
+            {
+                foreach (var file in files)
+                {
+                    var sourceFiles = file.Where(x => x.IsValid()).ToList();
+                    if (sourceFiles.Count == 0)
+                        continue;
+                    if (!sourceFiles.All(manager.IsFileUpToDate))
+                    {
+                        late.Add(sourceFiles[0].GetLocation().FullPath);
+                        continue;
+                    }
+
+                    foreach (var sourceFile in sourceFiles)
+                    {
+                        var document = sourceFile.Document;
+                        var path = sourceFile.GetLocation().FullPath;
+                        foreach (var issue in all.GetIssues(sourceFile.Ptr(), false))
+                        {
+                            var severity = issue.GetSeverity();
+                            var offset = issue.Range?.StartOffset ?? issue.NavigationOffset;
+                            if (severity == Severity.DO_NOT_SHOW || severity < minSeverity || !issue.IsValid
+                                || offset < 0 || offset > document.GetTextLength())
+                                continue;
+
+                            var (line, column) = PsiHelpers.GetLineColumn(new DocumentOffset(document, offset));
+                            issues.Add(new Issue(severity, path, line, column, issue.IssueType?.ConfigurableSeverityId, Clean(issue.Message)));
+                        }
+                    }
+                }
+            });
+
+            return (issues, late, completed && late.Count == 0);
         }
 
         /// <summary>The scope's files, each with its source file per target framework.</summary>
@@ -194,8 +326,8 @@ namespace ReSharperMcp.Tools
             return (issues, null);
         }
 
-        private string Render(IEnumerable<Issue> found, int total, int inspected, List<string> skipped, List<string> failures,
-            Severity minSeverity, int maxIssues, TimeSpan elapsed)
+        private string Render(string header, IEnumerable<Issue> found, List<string> notes, List<string> skipped,
+            Severity minSeverity, int maxIssues)
         {
             // The same issue comes once per target framework.
             var issues = found.Distinct()
@@ -205,14 +337,12 @@ namespace ReSharperMcp.Tools
                 .Select(x => $"{x.Count()} {GetDiagnosticsTool.SeverityToString(x.Key)}{(x.Count() == 1 ? "" : "s")}");
 
             var text = new StringBuilder()
-                .Append($"inspected {inspected} file{(inspected == 1 ? "" : "s")} in {elapsed.TotalSeconds:0} s, minSeverity {GetDiagnosticsTool.SeverityToString(minSeverity)}: ")
+                .Append($"{header}, minSeverity {GetDiagnosticsTool.SeverityToString(minSeverity)}: ")
                 .AppendLine(issues.Count == 0 ? "no issues" : string.Join(", ", counts));
-            if (inspected < total)
-                text.AppendLine($"stopped after {TimeLimit.TotalSeconds:0} s: {total - inspected} of {total} files not inspected; narrow 'scope'");
+            foreach (var note in notes)
+                text.AppendLine(note);
             foreach (var reason in skipped.Distinct())
                 text.AppendLine($"skipped: {reason}");
-            if (failures.Count > 0)
-                text.AppendLine($"could not inspect {failures.Count} file{(failures.Count == 1 ? "" : "s")}; first: {failures[0]}");
 
             var ids = issues.Where(x => x.Id != null).GroupBy(x => x.Id).OrderByDescending(x => x.Count()).ToList();
             if (ids.Count > 1)
@@ -246,13 +376,15 @@ namespace ReSharperMcp.Tools
         {
             try
             {
-                return Regex.Replace(highlighting.ToolTip ?? highlighting.ErrorStripeToolTip ?? highlighting.GetType().Name, @"\s+", " ").Trim();
+                return Clean(highlighting.ToolTip ?? highlighting.ErrorStripeToolTip ?? highlighting.GetType().Name);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 return highlighting.GetType().Name;
             }
         }
+
+        private static string Clean(string message) => Regex.Replace(message ?? "", @"\s+", " ").Trim();
 
         private sealed class Issue : IEquatable<Issue>
         {

@@ -118,7 +118,7 @@ result names each. `dryRun` counts only for tools whose schema declares it. Only
 | `value_origin` / `value_destination` | ReSharper's Value Origin / Destination tree (`ValueTrackingSessionEnvinonment`, `ValueTrackingFilteredModel`) |
 | `navigate_to` | ReSharper's Navigate To targets, run through the context searches behind the menu (`IRequestContextSearch` and friends) on a headless data context |
 | `get_diagnostics` | Run the daemon (`DaemonHighlightingCollector`) on a file: severity, inspection id, message, location, quick-fix availability |
-| `inspect_code` | Inspect Code over a scope: files picked by `CollectFilesVisitor` (what ReSharper's action uses: settings exclusions, no generated code), each through `DaemonHighlightingCollector` in its own interruptible read, several at a time; 90 s limit, then partial |
+| `inspect_code` | Inspect Code over a scope: files picked by `CollectFilesVisitor` (what ReSharper's action uses: settings exclusions, no generated code). With solution-wide analysis on, answers at once from `SolutionAnalysisManager.IssueSet` (errors, and warnings when its warnings setting runs them), leaving out files it has not finished; `wait` polls until it has. Otherwise each file through `DaemonHighlightingCollector` in its own interruptible read, several at a time, for 90 s or `wait`, then partial |
 | `list_quick_fixes` | List ReSharper quick-fixes (bulb actions) available at a position |
 | `complete_at` | Get code completion suggestions at a caret position (runs on the R# main thread) |
 
@@ -303,6 +303,13 @@ Never show the notice from a tool (it is a modal `MessageBox`).
 - `IErrorElement` nodes for syntax errors
 - `reference.Resolve().ResolveErrorType` for unresolved references
 `ResolveErrorType` is in `JetBrains.ReSharper.Psi.Resolve`.
+
+### Solution-wide analysis results
+`SolutionAnalysisManager.IssueSet.AllIssues` holds the analysis' issues per file (`sourceFile.Ptr()`). Right after a
+change, `IsFileUpToDate` is still true for files the analysis has not reached yet (the callers of a changed member are
+marked later), while `SolutionAnalysisConfiguration.Completed` is already false: trust a file only when both say so.
+`IIssueSet.TotalFilesToBeAnalyzed` counts the current pass, not the solution. With `WarningsMode` at
+`DoNotShowAndDoNotRun`, the analysis keeps no warnings.
 
 ## File Map
 
