@@ -83,7 +83,7 @@ namespace ReSharperMcp
         }
 
         public void RegisterSolution(string solutionName, string solutionPath,
-            List<ToolDefinition> tools, Dictionary<string, Func<JObject, object>> handlers, Func<JObject> health)
+            List<ToolDefinition> tools, Dictionary<string, Func<JObject, Action<string>, object>> handlers, Func<JObject> health)
         {
             if (_server == null) return;
 

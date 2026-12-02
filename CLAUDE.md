@@ -28,6 +28,11 @@ but ReSharper plugins target **net472**. So we implement a lightweight MCP serve
 
 - `McpHttpServer.cs` — `HttpListener`-based HTTP server on `127.0.0.1:23741`
 - Implements JSON-RPC 2.0 directly (handles `initialize`, `tools/list`, `tools/call`)
+- A `tools/call` with `_meta.progressToken` and a `wait` argument above 0 is answered as an SSE stream: the tool's
+  `McpToolExecution.Progress` messages as `notifications/progress`, the last one repeated after 15 s of silence, then
+  the response. The primary passes a peer's stream on. A caller that drops the stream stops the call at its next
+  progress message. Some clients move a call still running after 2 minutes to the background, and abort one silent
+  for 5 minutes. MCP tasks (2025-11-25) are not implemented: such clients use tasks only on a later protocol revision.
 - Protocol types in `Protocol/JsonRpc.cs` and `Protocol/McpTypes.cs`
 - Uses `Newtonsoft.Json` (bundled with Rider's ReSharper host, no need to ship it)
 

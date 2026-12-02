@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -73,7 +74,7 @@ namespace ReSharperMcp
                 : Path.GetFileNameWithoutExtension(_solutionPath);
 
             var tools = new List<ToolDefinition>();
-            var handlers = new Dictionary<string, Func<JObject, object>>();
+            var handlers = new Dictionary<string, Func<JObject, Action<string>, object>>();
 
             // Register all tools
             RegisterTool(new FindUsagesTool(solution), shellLocks, solution, tools, handlers);
@@ -123,7 +124,7 @@ namespace ReSharperMcp
         };
 
         private void RegisterTool(IMcpTool tool, IShellLocks shellLocks, ISolution solution,
-            List<ToolDefinition> tools, Dictionary<string, Func<JObject, object>> handlers)
+            List<ToolDefinition> tools, Dictionary<string, Func<JObject, Action<string>, object>> handlers)
         {
             // Visual Studio gets the read-only tools and the edit tools tested there, which save what they change.
             if (Host.IsVisualStudio && tool is IMcpWriteTool or IMcpEditTool
@@ -136,26 +137,30 @@ namespace ReSharperMcp
                 Description = tool.Description,
                 InputSchema = tool.InputSchema
             });
-            handlers[tool.Name] = args => ExecuteOnPsiThread(tool, args, shellLocks, solution);
+            handlers[tool.Name] = (args, progress) => ExecuteOnPsiThread(tool, args, progress, shellLocks, solution);
         }
 
-        private object ExecuteOnPsiThread(IMcpTool tool, JObject args, IShellLocks shellLocks, ISolution solution)
+        private object ExecuteOnPsiThread(IMcpTool tool, JObject args, Action<string> progress, IShellLocks shellLocks,
+            ISolution solution)
         {
-            return ExecuteAsync(tool, args, shellLocks, solution).GetAwaiter().GetResult();
+            return ExecuteAsync(tool, args, progress, shellLocks, solution).GetAwaiter().GetResult();
         }
 
-        private async Task<object> ExecuteAsync(IMcpTool tool, JObject args, IShellLocks shellLocks, ISolution solution)
+        private async Task<object> ExecuteAsync(IMcpTool tool, JObject args, Action<string> progress, IShellLocks shellLocks,
+            ISolution solution)
         {
             using var request = Lifetime.Define(_lifetime, $"ReSharperMcp.{tool.Name}");
             using var timer = new CancellationTokenSource();
-            var execution = new McpToolExecution(request.Lifetime, shellLocks, solution);
+            var execution = new McpToolExecution(request.Lifetime, shellLocks, solution, progress);
+            var properties = JObject.FromObject(tool.InputSchema)["properties"];
             // Only a tool that declares dryRun honours it; another one would edit without saving.
-            var dryRun = args["dryRun"]?.Value<bool>() == true
-                         && JObject.FromObject(tool.InputSchema)["properties"]?["dryRun"] != null;
+            var dryRun = args["dryRun"]?.Value<bool>() == true && properties?["dryRun"] != null;
+            // A tool that declares wait may take that much longer.
+            var limit = ToolTimeoutSeconds + (properties?["wait"] != null ? Wait(args) : 0);
             // Visual Studio keeps what an edit changes in its documents; Rider saves them by itself.
             (DocumentOperationsImpl Operations, List<EditedDocument> Edited, List<string> Kept)? saving = null;
             var task = RunAsync();
-            var timeout = Task.Delay(TimeSpan.FromSeconds(ToolTimeoutSeconds), timer.Token);
+            var timeout = Task.Delay(TimeSpan.FromSeconds(limit), timer.Token);
 
             if (await Task.WhenAny(task, timeout).ConfigureAwait(false) != task)
             {
@@ -163,7 +168,7 @@ namespace ReSharperMcp
                 _ = task.ContinueWith(completed => _logger.LogException(completed.Exception),
                     CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
                 throw new TimeoutException(
-                    $"Timed out after {ToolTimeoutSeconds}s processing '{tool.Name}'. "
+                    $"Timed out after {limit}s processing '{tool.Name}'. "
                     + "The IDE may be busy indexing or performing another operation.");
             }
 
@@ -314,6 +319,15 @@ namespace ReSharperMcp
                     + $"\nSave or revert unsaved edits in {Host.Name}, or re-run in a few seconds.";
             }
         }
+
+        /// <summary>The 'wait' argument in seconds, from 0 to <see cref="McpToolExecution.MaxWaitSeconds"/>.</summary>
+        internal static int Wait(JObject args) =>
+            args["wait"] is JValue { Type: JTokenType.Integer or JTokenType.Float } value
+            && double.TryParse(value.ToString(CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture,
+                out var seconds)
+            && !double.IsNaN(seconds)
+                ? (int)Math.Min(Math.Max(seconds, 0), McpToolExecution.MaxWaitSeconds)
+                : 0;
 
         /// <summary>An unsaved document after an edit, as it was right after the edit.</summary>
         private sealed class EditedDocument

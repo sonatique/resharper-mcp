@@ -13,17 +13,27 @@ namespace ReSharperMcp
   /// </summary>
   public sealed class McpToolExecution
   {
+    /// <summary>The longest a tool may wait for the IDE, on top of the usual call limit.</summary>
+    public const int MaxWaitSeconds = 600;
+
     private readonly Lifetime _lifetime;
     private readonly IShellLocks _locks;
     private readonly IReadConstraint _committed;
 
-    public McpToolExecution(Lifetime lifetime, IShellLocks locks, ISolution solution)
+    public McpToolExecution(Lifetime lifetime, IShellLocks locks, ISolution solution, Action<string> progress)
     {
       _lifetime = lifetime;
       _locks = locks;
+      Progress = progress ?? (_ => { });
       // Not `new AllDocumentsAreCommittedReadConstraint(...)`: that class is internal from Rider 2026.3 on.
       _committed = solution.GetPsiServices().Files.AllDocumentsAreCommittedConstraint;
     }
+
+    /// <summary>
+    ///   Sends a progress message to a caller that asked for them; otherwise does nothing. Throws
+    ///   <see cref="OperationCanceledException" /> once that caller has gone.
+    /// </summary>
+    public Action<string> Progress { get; }
 
     /// <remarks>
     ///   The callback may be retried when IDE writes interrupt it; it must have no side effects.

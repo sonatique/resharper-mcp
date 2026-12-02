@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using JetBrains.Util;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -15,6 +16,8 @@ namespace ReSharperMcp
 {
     public class McpHttpServer
     {
+        private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(15);
+
         private volatile HttpListener _listener;
         private readonly ILogger _logger;
         private readonly object _lock = new object();
@@ -37,7 +40,7 @@ namespace ReSharperMcp
         }
 
         public void RegisterSolution(string solutionName, string solutionPath,
-            List<ToolDefinition> tools, Dictionary<string, Func<JObject, object>> handlers, Func<JObject> health)
+            List<ToolDefinition> tools, Dictionary<string, Func<JObject, Action<string>, object>> handlers, Func<JObject> health)
         {
             lock (_lock)
             {
@@ -332,6 +335,17 @@ namespace ReSharperMcp
 
             var request = JsonConvert.DeserializeObject<JsonRpcRequest>(body);
 
+            // A call that waits can outlast a client's idle limit; its progress messages keep it alive.
+            var progressToken = (request.Params?["_meta"] as JObject)?["progressToken"];
+            if (request.Id != null && request.Method == "tools/call"
+                && progressToken is JValue { Type: JTokenType.String or JTokenType.Integer }
+                && McpServerComponent.Wait(request.Params["arguments"] as JObject ?? new JObject()) > 0
+                && context.Request.Headers["Accept"]?.IndexOf("text/event-stream", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                HandleToolCallStream(context, request, progressToken);
+                return;
+            }
+
             // JSON-RPC notifications have no id — respond with 202 Accepted, no body
             if (request.Id == null && request.Method != null)
             {
@@ -352,6 +366,88 @@ namespace ReSharperMcp
             context.Response.ContentLength64 = responseBytes.Length;
             context.Response.OutputStream.Write(responseBytes, 0, responseBytes.Length);
             context.Response.Close();
+        }
+
+        /// <summary>
+        /// Streamable HTTP: answers a call with an SSE stream of its progress messages, then its response. After
+        /// <see cref="Heartbeat"/> without one, the last message is sent again.
+        /// </summary>
+        private void HandleToolCallStream(HttpListenerContext context, JsonRpcRequest request, JToken progressToken)
+        {
+            context.Response.ContentType = "text/event-stream";
+            context.Response.Headers.Add("Cache-Control", "no-cache");
+            context.Response.SendChunked = true;
+            var settings = new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore };
+            var sync = new object();
+            var quiet = System.Diagnostics.Stopwatch.StartNew();
+            var open = true;
+            var count = 0;
+            var last = "running";
+
+            // Callers hold sync.
+            void Send(object message)
+            {
+                if (!open)
+                    return;
+                try
+                {
+                    var bytes = Encoding.UTF8.GetBytes($"event: message\ndata: {JsonConvert.SerializeObject(message, Formatting.None, settings)}\n\n");
+                    context.Response.OutputStream.Write(bytes, 0, bytes.Length);
+                    context.Response.OutputStream.Flush();
+                    quiet.Restart();
+                }
+                catch (Exception)
+                {
+                    open = false;
+                }
+            }
+
+            void Progress(string message)
+            {
+                if (string.IsNullOrEmpty(message))
+                    return;
+                lock (sync)
+                {
+                    last = message;
+                    Send(new JObject
+                    {
+                        ["jsonrpc"] = "2.0",
+                        ["method"] = "notifications/progress",
+                        ["params"] = new JObject { ["progressToken"] = progressToken, ["progress"] = ++count, ["message"] = message }
+                    });
+                }
+            }
+
+            var call = Task.Run(() =>
+            {
+                try
+                {
+                    // A caller that has gone stops the call at its next progress message.
+                    return HandleToolCall(request, message =>
+                    {
+                        if (!Volatile.Read(ref open))
+                            throw new OperationCanceledException("The caller closed the answer stream.");
+                        Progress(message);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    _logger.Error(ex, "Error handling MCP tool call");
+                    return ToolError(request, ex.Message);
+                }
+            });
+            while (!call.Wait(TimeSpan.FromSeconds(1)))
+                lock (sync)
+                    if (quiet.Elapsed >= Heartbeat)
+                        Progress(last);
+
+            lock (sync)
+            {
+                Send(call.Result);
+                open = false;
+            }
+
+            try { context.Response.Close(); } catch { /* client gone */ }
         }
 
         /// <summary>
@@ -545,7 +641,7 @@ namespace ReSharperMcp
             };
         }
 
-        private JsonRpcResponse HandleToolCall(JsonRpcRequest request)
+        private JsonRpcResponse HandleToolCall(JsonRpcRequest request, Action<string> progress = null)
         {
             var toolName = request.Params?["name"]?.ToString();
             var arguments = request.Params?["arguments"] as JObject ?? new JObject();
@@ -558,7 +654,7 @@ namespace ReSharperMcp
             arguments.Remove("solutionName");
 
             // Resolve the target solution under lock, then execute outside lock
-            Func<JObject, object> localHandler = null;
+            Func<JObject, Action<string>, object> localHandler = null;
             int peerPort = 0;
 
             lock (_lock)
@@ -681,11 +777,11 @@ namespace ReSharperMcp
 
             // Execute outside lock
             if (peerPort > 0)
-                return ProxyToPeer(request, peerPort, toolName, arguments);
+                return ProxyToPeer(request, peerPort, toolName, arguments, progress);
 
             try
             {
-                var result = localHandler(arguments);
+                var result = localHandler(arguments, progress);
                 var text = result is string s ? s : JsonConvert.SerializeObject(result, Formatting.Indented);
                 return new JsonRpcResponse
                 {
@@ -704,7 +800,8 @@ namespace ReSharperMcp
             }
         }
 
-        private JsonRpcResponse ProxyToPeer(JsonRpcRequest originalRequest, int peerPort, string toolName, JObject arguments)
+        private JsonRpcResponse ProxyToPeer(JsonRpcRequest originalRequest, int peerPort, string toolName, JObject arguments,
+            Action<string> progress)
         {
             try
             {
@@ -718,6 +815,8 @@ namespace ReSharperMcp
                         ["arguments"] = arguments
                     }
                 };
+                if (progress != null)
+                    peerRequest.Params["_meta"] = new JObject { ["progressToken"] = 1 };
 
                 var json = JsonConvert.SerializeObject(peerRequest);
                 var url = $"http://127.0.0.1:{peerPort}/";
@@ -725,7 +824,9 @@ namespace ReSharperMcp
                 var webRequest = (HttpWebRequest)WebRequest.Create(url);
                 webRequest.Method = "POST";
                 webRequest.ContentType = "application/json";
-                webRequest.Timeout = 130000; // slightly more than tool timeout
+                webRequest.Accept = progress != null ? "application/json, text/event-stream" : "application/json";
+                // Slightly more than the peer's limit for this call.
+                webRequest.Timeout = (130 + McpServerComponent.Wait(arguments)) * 1000;
 
                 var bytes = Encoding.UTF8.GetBytes(json);
                 webRequest.ContentLength = bytes.Length;
@@ -735,6 +836,10 @@ namespace ReSharperMcp
                 using (var response = (HttpWebResponse)webRequest.GetResponse())
                 using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
                 {
+                    if (progress != null && response.ContentType?.StartsWith("text/event-stream", StringComparison.OrdinalIgnoreCase) == true)
+                        return ReadStream(reader, progress)
+                               ?? ToolError(originalRequest, $"The peer on port {peerPort} ended its answer stream with no answer.");
+
                     var responseJson = reader.ReadToEnd();
                     return JsonConvert.DeserializeObject<JsonRpcResponse>(responseJson);
                 }
@@ -759,6 +864,33 @@ namespace ReSharperMcp
             {
                 return ToolError(originalRequest, $"Error proxying to peer: {ex.Message}");
             }
+        }
+
+        /// <summary>Passes on the progress messages of a peer's answer stream, and returns its response.</summary>
+        private static JsonRpcResponse ReadStream(StreamReader reader, Action<string> progress)
+        {
+            var data = new StringBuilder();
+            string line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                if (line.StartsWith("data:", StringComparison.Ordinal))
+                {
+                    data.Append(data.Length > 0 ? "\n" : "").Append(line.Substring(5).TrimStart(' '));
+                    continue;
+                }
+
+                if (line.Length > 0 || data.Length == 0)
+                    continue;
+
+                var message = JObject.Parse(data.ToString());
+                data.Clear();
+                if (message["method"]?.ToString() == "notifications/progress")
+                    progress(message["params"]?["message"]?.ToString());
+                else if (message["id"] != null)
+                    return message.ToObject<JsonRpcResponse>();
+            }
+
+            return null;
         }
 
         private JsonRpcResponse HandleListSolutions(JsonRpcRequest request)
@@ -1105,7 +1237,7 @@ namespace ReSharperMcp
         public string Name { get; set; }
         public string Path { get; set; }
         public List<ToolDefinition> Tools { get; set; }
-        public Dictionary<string, Func<JObject, object>> ToolHandlers { get; set; }
+        public Dictionary<string, Func<JObject, Action<string>, object>> ToolHandlers { get; set; }
         public Func<JObject> Health { get; set; }
     }
 
