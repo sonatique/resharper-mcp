@@ -39,6 +39,7 @@ Write tools (modify source — require a write lock):
 | `generate_members` | Generate members on a type (constructors, overrides, equality members, etc.) |
 | `apply_quick_fix` | Apply a ReSharper quick-fix (bulb action) at a position |
 | `apply_suggestions` | Apply inspection quick-fixes file-wide by inspection id (e.g. convert explicit constructor → primary constructor); position-free, `dryRun`/`all` supported |
+| `safe_delete` | ReSharper's Safe Delete of a member, type or parameter, and only that one: refuses while usages would break (`force` overrides), removes a deleted parameter's arguments at every call; `dryRun` reports conflicts |
 
 ### Symbol resolution
 
@@ -101,8 +102,8 @@ The script builds the plugin and copies it to your local Rider plugin directory.
 ### ReSharper in Visual Studio
 
 Requires ReSharper 2026.2 in Visual Studio 2026. Visual Studio gets the read-only tools above (without `complete_at`)
-and two edit tools, `rename_symbol` and `fix_usings`, which save the files they change. A file that already had unsaved
-edits in Visual Studio is changed but not saved, and the result names it.
+and three edit tools, `rename_symbol`, `safe_delete` and `fix_usings`, which save the files they
+change. A file that already had unsaved edits in Visual Studio is changed but not saved, and the result names it.
 
 #### Set up with an agent
 

@@ -210,31 +210,7 @@ namespace ReSharperMcp.Tools
                 _parts = solution.GetComponent<IFeaturePartsContainer>();
                 _projectFile = element.GetSourceFiles().Select(file => file.ToProjectFile()).FirstOrDefault(file => file != null);
 
-                // What the editor would supply with the caret on the symbol.
-                var elements = new[] { element }.ToDeclaredElementsDataConstant();
-                var rules = DataRules
-                    .AddRule("ReSharperMcp", ProjectModelDataConstants.SOLUTION, solution)
-                    .AddRule("ReSharperMcp", ApplicationDataConstants.ComponentContainerForFactoring, new ComponentContainerForFactoring(components))
-                    .AddRule("ReSharperMcp", PsiDataConstants.DECLARED_ELEMENTS, elements)
-                    .AddRule("ReSharperMcp", PsiDataConstants.DECLARED_ELEMENTS_FROM_ALL_CONTEXTS, elements);
-                if (element is IClrDeclaredElement clr)
-                    rules.AddRule("ReSharperMcp", PsiDataConstants.TYPE_OR_TYPE_MEMBER, clr);
-                if (_projectFile != null)
-                    rules.AddRule("ReSharperMcp", ProjectModelDataConstants.PROJECT_MODEL_ELEMENT, (IProjectModelElement)_projectFile);
-
-                // Some searches (overloads, extension methods, APIs) read the caret and the node under it: put the caret
-                // on the declaration's name.
-                var declaration = PsiHelpers.SourceDeclaration(element);
-                var name = declaration?.GetNameDocumentRange() ?? DocumentRange.InvalidRange;
-                if (name.IsValid())
-                {
-                    rules.AddRule("ReSharperMcp", DocumentModelDataConstants.EDITOR_CONTEXT, new DocumentEditorContext(name.StartOffset));
-                    var file = declaration.GetContainingFile();
-                    var token = file?.FindTokenAt(file.Translate(name.StartOffset));
-                    if (token != null)
-                        rules.AddRule("ReSharperMcp", PsiDataConstants.SELECTED_TREE_NODES, (IEnumerable<ITreeNode>)new ITreeNode[] { token });
-                }
-                _context = solution.GetComponent<DataContexts>().CreateWithoutDataRules(lifetime, rules);
+                _context = HeadlessContext.Create(solution, components, element, lifetime);
             }
 
             public bool IsAvailable(string target) => target switch

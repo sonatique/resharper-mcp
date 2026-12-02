@@ -282,12 +282,12 @@ namespace ReSharperMcp.Disk
       }
     }
 
-    /// <summary>Whether the file on disk has this text; a file that cannot be read does not.</summary>
+    /// <summary>Whether the file on disk has exactly this text; a file that cannot be read does not.</summary>
     internal static bool HasText(string file, string text)
     {
       try
       {
-        return Normalized(text) == Normalized(File.ReadAllText(file));
+        return File.ReadAllText(file) == text;
       }
       catch (Exception exception) when (exception is not OperationCanceledException)
       {

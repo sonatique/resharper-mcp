@@ -96,6 +96,7 @@ namespace ReSharperMcp
             RegisterTool(new ValueTrackingTool(solution, ValueTrackingDirections.Up), shellLocks, solution, tools, handlers);
             RegisterTool(new ValueTrackingTool(solution, ValueTrackingDirections.Down), shellLocks, solution, tools, handlers);
             RegisterTool(new NavigateToTool(solution, components), shellLocks, solution, tools, handlers);
+            RegisterTool(new SafeDeleteTool(solution, components), shellLocks, solution, tools, handlers);
             RegisterTool(new GetDiagnosticsTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new ListQuickFixesTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new ApplyQuickFixTool(solution), shellLocks, solution, tools, handlers);
@@ -124,7 +125,7 @@ namespace ReSharperMcp
         {
             // Visual Studio gets the read-only tools and the edit tools tested there, which save what they change.
             if (Host.IsVisualStudio && tool is IMcpWriteTool or IMcpAsyncTool or IMcpEditTool
-                && tool is not (RenameSymbolTool or FixUsingsTool))
+                && tool is not (RenameSymbolTool or FixUsingsTool or SafeDeleteTool))
                 return;
 
             tools.Add(new ToolDefinition
@@ -198,14 +199,16 @@ namespace ReSharperMcp
             Task<object> ExecuteWriteAsync() =>
                 shellLocks.ExecuteOrQueueReadLockAsync(request.Lifetime, $"ReSharperMcp.{tool.Name}", () =>
                 {
-                    var operations = Host.IsVisualStudio && !dryRun
+                    var operations = Host.IsVisualStudio
                         ? solution.TryGetComponent<IDocumentStorageHelpers>() as DocumentOperationsImpl
                         : null;
+                    var before = operations?.GetUnsavedDocuments()
+                        .ToDictionary(document => document, document => document.LastModificationStamp);
                     // The user's own edits: unsaved, and not the disk's text. A dry run leaves documents flagged
                     // unsaved that still have the disk's text.
-                    var own = operations?.GetUnsavedDocuments()
+                    var own = before?.Keys
                         .Where(document => !DiskSync.HasText(FilePath(document, solution), document.GetText()))
-                        .ToDictionary(document => document, document => document.LastModificationStamp);
+                        .ToList();
                     object result = null;
                     shellLocks.ExecuteWithWriteLock(() =>
                     {
@@ -227,15 +230,19 @@ namespace ReSharperMcp
 
                     if (operations != null)
                     {
-                        var unsaved = operations.GetUnsavedDocuments().ToList();
-                        var kept = unsaved
-                            .Where(document => own.TryGetValue(document, out var stamp) && stamp != document.LastModificationStamp)
-                            .Select(document => FilePath(document, solution)).ToList();
-                        var edited = unsaved.Where(document => !own.ContainsKey(document))
-                            .Select(document => new EditedDocument(document, FilePath(document, solution)))
-                            .Where(document => !DiskSync.HasText(document.Path, document.Document.GetText()))
+                        var touched = operations.GetUnsavedDocuments()
+                            .Where(document => !before.TryGetValue(document, out var stamp) || stamp != document.LastModificationStamp)
                             .ToList();
-                        saving = (operations, edited, kept);
+                        var kept = touched.Where(own.Contains).Select(document => FilePath(document, solution)).ToList();
+                        var edited = touched.Where(document => !own.Contains(document))
+                            .Select(document => new EditedDocument(document, FilePath(document, solution)))
+                            .ToList();
+                        // A rolled-back change (a dry run, a conflict search) leaves documents flagged unsaved with
+                        // the disk's text, and Visual Studio stops reloading them from disk: each gets one save. Some
+                        // keep the flag however often they are saved, so it is not repeated.
+                        foreach (var document in edited.Where(document => document.SameAsDisk))
+                            operations.SaveDocument(document.Document);
+                        saving = (operations, edited.Where(document => !document.SameAsDisk && !dryRun).ToList(), kept);
                     }
 
                     return result;
@@ -306,7 +313,7 @@ namespace ReSharperMcp
             }
         }
 
-        /// <summary>A document an edit changed, as it was right after the edit.</summary>
+        /// <summary>An unsaved document after an edit, as it was right after the edit.</summary>
         private sealed class EditedDocument
         {
             public EditedDocument(IDocument document, string path)
@@ -315,9 +322,12 @@ namespace ReSharperMcp
                 Path = path;
                 Stamp = document.LastModificationStamp;
                 DiskTime = DiskSync.WriteTime(path);
+                SameAsDisk = DiskSync.HasText(path, document.GetText());
             }
 
             public IDocument Document { get; }
+            /// <summary>Flagged unsaved with the disk's text: saving only clears the flag.</summary>
+            public bool SameAsDisk { get; }
             public string Path { get; }
             public ModificationStamp Stamp { get; }
             public DateTime DiskTime { get; }

@@ -83,12 +83,13 @@ it reverted a file the agent had just restored. `tests/live_disk_sync.py` checks
 **Visual Studio does not save what an edit changes.** ReSharper leaves the changed documents unsaved in Visual Studio,
 so after a write tool `McpServerComponent` saves them through `DocumentOperationsImpl.SaveDocument` (Visual Studio's
 override saves through Visual Studio itself). A save sent right after the edit can reach Visual Studio before the edit
-and be lost, so it is repeated until the disk has the document's text (10 s). Saved are only documents whose text
-differs from disk right after the edit (a dry run leaves documents flagged unsaved with the disk's text). Never saved:
-documents with the user's own unsaved edits before the call (text different from disk, or file unreadable), and a
-document the user edits or another program writes during the save window; the result names each. `dryRun` counts only
-for tools whose schema declares it. Only `rename_symbol` and `fix_usings` are registered in Visual Studio;
-`tests/live_vs_edits.py` checks the saving.
+and be lost, so it is repeated until the disk has the document's text (10 s). Saved are only documents the call changed.
+One left with the disk's text (a dry run or a conflict search rolls its change back, and Visual Studio then stops
+reloading it from disk) gets a single save to clear its unsaved flag: some keep the flag however often they are saved.
+Never saved: documents with the user's own unsaved edits before the call (text different from disk, line endings
+included, or file unreadable), and a document the user edits or another program writes during the save window; the
+result names each. `dryRun` counts only for tools whose schema declares it. Only `rename_symbol`, `safe_delete` and
+`fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` checks the saving.
 
 ## Tools
 
@@ -123,6 +124,7 @@ Mutation-capable tools (main-thread execution, with dispatch controlled by the m
 | `generate_members` | `IMcpWriteTool` | Generate members via `GeneratorWorkflowFactory`; relies on the framework's auto-commit transaction |
 | `apply_quick_fix` | `IMcpAsyncTool` | Apply a bulb action via `BulbActionExecutor` (which self-transacts) |
 | `apply_suggestions` | `IMcpAsyncTool` | Apply scoped quick-fixes file-wide by inspection id via `IModernManualScopedAction.ExecuteAction` (ReSharper's "Fix all in file" engine); complements position-based `apply_quick_fix` |
+| `safe_delete` | `IMcpSelfTransactingWriteTool` | `SafeDeleteWorkflow` driven like the refactoring executer's batch mode, with a data provider that limits it to the symbol itself (the pages' default deletes the whole hierarchy); conflicts searched first; solution transaction rolled back on dry run or refusal |
 
 > `complete_at` is logically read-only but implements `IMcpSelfTransactingWriteTool` solely to obtain main-thread dispatch (the completion engine asserts the R# main thread); it performs no writes.
 
@@ -358,6 +360,9 @@ src/ReSharperMcp/
     GenerateMembersTool.cs             # generate_members — generate type members (write)
     ApplyQuickFixTool.cs               # apply_quick_fix — apply a bulb action (self-transacting write)
     ApplySuggestionsTool.cs            # apply_suggestions — file-wide scoped quick-fixes by inspection id
+    SafeDeleteTool.cs                  # safe_delete: ReSharper's Safe Delete workflow, headless
+    RefactoringConflicts.cs            # Conflicts as 'severity: description  path:line' lines
+  HeadlessContext.cs                   # The data context the editor would give with the caret on a symbol
 ```
 
 ## Building & Installing
