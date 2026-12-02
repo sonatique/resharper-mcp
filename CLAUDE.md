@@ -88,8 +88,8 @@ One left with the disk's text (a dry run or a conflict search rolls its change b
 reloading it from disk) gets a single save to clear its unsaved flag: some keep the flag however often they are saved.
 Never saved: documents with the user's own unsaved edits before the call (text different from disk, line endings
 included, or file unreadable), and a document the user edits or another program writes during the save window; the
-result names each. `dryRun` counts only for tools whose schema declares it. Only `rename_symbol`, `safe_delete` and
-`fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` checks the saving.
+result names each. `dryRun` counts only for tools whose schema declares it. Only `rename_symbol`, `safe_delete`,
+`change_signature` and `fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` checks the saving.
 
 ## Tools
 
@@ -125,6 +125,7 @@ Mutation-capable tools (main-thread execution, with dispatch controlled by the m
 | `apply_quick_fix` | `IMcpAsyncTool` | Apply a bulb action via `BulbActionExecutor` (which self-transacts) |
 | `apply_suggestions` | `IMcpAsyncTool` | Apply scoped quick-fixes file-wide by inspection id via `IModernManualScopedAction.ExecuteAction` (ReSharper's "Fix all in file" engine); complements position-based `apply_quick_fix` |
 | `safe_delete` | `IMcpSelfTransactingWriteTool` | `SafeDeleteWorkflow` driven like the refactoring executer's batch mode, with a data provider that limits it to the symbol itself (the pages' default deletes the whole hierarchy); conflicts searched first; solution transaction rolled back on dry run or refusal |
+| `change_signature` | `IMcpSelfTransactingWriteTool` | `ClrChangeSignatureModel` edited directly, then `ChangeSignatureRefactoring`; adds a conflict for removed parameters still used in any body of the hierarchy, which ReSharper's own search misses |
 
 > `complete_at` is logically read-only but implements `IMcpSelfTransactingWriteTool` solely to obtain main-thread dispatch (the completion engine asserts the R# main thread); it performs no writes.
 
@@ -361,6 +362,7 @@ src/ReSharperMcp/
     ApplyQuickFixTool.cs               # apply_quick_fix — apply a bulb action (self-transacting write)
     ApplySuggestionsTool.cs            # apply_suggestions — file-wide scoped quick-fixes by inspection id
     SafeDeleteTool.cs                  # safe_delete: ReSharper's Safe Delete workflow, headless
+    ChangeSignatureTool.cs             # change_signature: ReSharper's Change Signature model and refactoring
     RefactoringConflicts.cs            # Conflicts as 'severity: description  path:line' lines
   HeadlessContext.cs                   # The data context the editor would give with the caret on a symbol
 ```

@@ -27,7 +27,8 @@ namespace ReSharperMcp
             + "- find_usages prints rg-style 'path:line: code' lines; mode 'files' lists only the files.\n"
             + (Host.IsVisualStudio
                 ? "- Edits: rename_symbol (semantic, solution-wide; try dryRun first), safe_delete (refuses while "
-                  + "usages would break; removes a parameter's arguments at every call) and fix_usings change code "
+                  + "usages would break; removes a parameter's arguments at every call), change_signature (parameters "
+                  + "added, removed, reordered or retyped at every call and override) and fix_usings change code "
                   + "through ReSharper and save the files they change; prefer them to editing text. Check with "
                   + "get_file_errors. Other tools are read-only. Results reflect Visual Studio's copy of each file; a "
                   + "note names files that differ from disk.\n"
