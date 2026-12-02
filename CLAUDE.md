@@ -113,6 +113,7 @@ result names each. `dryRun` counts only for tools whose schema declares it. Only
 | `value_origin` / `value_destination` | ReSharper's Value Origin / Destination tree (`ValueTrackingSessionEnvinonment`, `ValueTrackingFilteredModel`) |
 | `navigate_to` | ReSharper's Navigate To targets, run through the context searches behind the menu (`IRequestContextSearch` and friends) on a headless data context |
 | `get_diagnostics` | Run the daemon (`DaemonHighlightingCollector`) on a file: severity, inspection id, message, location, quick-fix availability |
+| `inspect_code` | Inspect Code over a scope: files picked by `CollectFilesVisitor` (what ReSharper's action uses: settings exclusions, no generated code), each through `DaemonHighlightingCollector` in its own interruptible read, several at a time; 90 s limit, then partial |
 | `list_quick_fixes` | List ReSharper quick-fixes (bulb actions) available at a position |
 | `complete_at` | Get code completion suggestions at a caret position (runs on the R# main thread) |
 
@@ -355,6 +356,7 @@ src/ReSharperMcp/
     ValueTrackingTool.cs               # value_origin, value_destination: value tracking tree
     NavigateToTool.cs                  # navigate_to: Navigate To targets (base, derived, overloads, ...)
     GetDiagnosticsTool.cs              # get_diagnostics — daemon inspections with quick-fix availability
+    InspectCodeTool.cs                 # inspect_code: daemon over a scope, issues as compact lines
     ListQuickFixesTool.cs              # list_quick_fixes — bulb actions at a position
     CompleteAtTool.cs                  # complete_at — code completion suggestions (main-thread dispatch)
     RenameSymbolTool.cs                # rename_symbol — semantic solution-wide rename (self-transacting write)

@@ -31,6 +31,7 @@
       <li><b>value_destination</b>: Where those values go</li>
       <li><b>navigate_to</b>: Navigate To targets: base, derived, implementations, overloads, related files and more</li>
       <li><b>get_diagnostics</b> — Run daemon inspections on a file and report diagnostics with quick-fix availability</li>
+      <li><b>inspect_code</b>: Inspect Code over the solution, projects, folders or files; with minSeverity 'error', a solution-wide compile check</li>
       <li><b>list_quick_fixes</b> — List available ReSharper quick-fixes at a position</li>
       <li><b>apply_quick_fix</b> — Apply a ReSharper quick-fix at a position (write)</li>
       <li><b>rename_symbol</b> — Semantic rename of a symbol and all references across the solution (write)</li>

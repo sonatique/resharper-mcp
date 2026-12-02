@@ -99,6 +99,7 @@ namespace ReSharperMcp
             RegisterTool(new SafeDeleteTool(solution, components), shellLocks, solution, tools, handlers);
             RegisterTool(new ChangeSignatureTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new GetDiagnosticsTool(solution), shellLocks, solution, tools, handlers);
+            RegisterTool(new InspectCodeTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new ListQuickFixesTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new ApplyQuickFixTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new RenameSymbolTool(solution), shellLocks, solution, tools, handlers);
@@ -125,7 +126,7 @@ namespace ReSharperMcp
             List<ToolDefinition> tools, Dictionary<string, Func<JObject, object>> handlers)
         {
             // Visual Studio gets the read-only tools and the edit tools tested there, which save what they change.
-            if (Host.IsVisualStudio && tool is IMcpWriteTool or IMcpAsyncTool or IMcpEditTool
+            if (Host.IsVisualStudio && tool is IMcpWriteTool or IMcpEditTool
                 && tool is not (RenameSymbolTool or FixUsingsTool or SafeDeleteTool or ChangeSignatureTool))
                 return;
 

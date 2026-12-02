@@ -34,7 +34,7 @@ namespace ReSharperMcp.Tools
             + "new parameter list in order ('parameters'). A listed parameter that exists keeps its arguments (rename "
             + "it with 'newName', retype it with 'type'); a new one needs 'type' and the 'value' existing calls pass; "
             + "an unlisted one is removed with its arguments. Conflicts stop the change unless 'force' is true. Set "
-            + "'dryRun' to see the new signature and the conflicts without changing code. Check with get_file_errors.";
+            + "'dryRun' to see the new signature and the conflicts without changing code. Check with inspect_code, minSeverity 'error'.";
 
         public object InputSchema => new
         {

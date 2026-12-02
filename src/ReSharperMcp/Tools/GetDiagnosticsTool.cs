@@ -218,7 +218,7 @@ namespace ReSharperMcp.Tools
             return result;
         }
 
-        private static Severity? ParseSeverity(string value)
+        internal static Severity? ParseSeverity(string value)
         {
             if (string.IsNullOrEmpty(value)) return null;
             switch (value.Trim().ToLowerInvariant())
@@ -232,7 +232,7 @@ namespace ReSharperMcp.Tools
             }
         }
 
-        private static string SeverityToString(Severity severity)
+        internal static string SeverityToString(Severity severity)
         {
             switch (severity)
             {

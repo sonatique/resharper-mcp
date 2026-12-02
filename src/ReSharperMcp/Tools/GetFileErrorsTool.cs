@@ -50,7 +50,8 @@ namespace ReSharperMcp.Tools
             "Fast compile check: syntax errors and unresolved references in a file, from the PSI tree. " +
             "Each unresolved reference is reported once, at its outermost unresolved qualifier; errors come first, " +
             "capped by 'maxDiagnostics'. Pass 'filePaths' to check several files, or 'changedSince' (a git ref) / " +
-            "'changed: true' to check every changed source file in one call (errors only).";
+            "'changed: true' to check every changed source file in one call (errors only). For type errors, and for " +
+            "callers in other files that an edit broke, use inspect_code with minSeverity 'error'.";
 
         public object InputSchema => new
         {
@@ -229,7 +230,7 @@ namespace ReSharperMcp.Tools
         /// A project whose references are not loaded or restored resolves nothing, and listing every unresolved
         /// name in it buries the one useful fact (observed: 81k characters for one file).
         /// </summary>
-        private static string UnloadedProject(IPsiSourceFile sourceFile)
+        internal static string UnloadedProject(IPsiSourceFile sourceFile)
         {
             var module = sourceFile.PsiModule;
             var objectType = module.GetPredefinedType().Object.GetTypeElement();
