@@ -16,7 +16,6 @@ using JetBrains.ReSharper.Psi.CSharp.Tree;
 using JetBrains.ReSharper.Psi.CSharp.Util;
 using JetBrains.ReSharper.Psi.Naming.Impl;
 using JetBrains.ReSharper.Psi.Resolve;
-using JetBrains.ReSharper.Psi.Transactions;
 using JetBrains.ReSharper.Psi.Tree;
 using JetBrains.ReSharper.Refactorings.CSharp.ExtractMethod2.Common;
 using JetBrains.ReSharper.Refactorings.CSharp.ExtractMethod2.FromExpression;
@@ -142,7 +141,7 @@ namespace ReSharperMcp.Tools
             // The dialog checks the name as it is typed, so this check runs on the change itself, which then stays only if it may.
             var executed = false;
             string created = null;
-            var kept = PsiTransactionCookie.ExecuteConditionally(_solution.GetPsiServices(), () =>
+            var kept = PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () =>
             {
                 executed = workflow.Execute(pi);
                 if ((workflow as IExtractMethodWorkflowWithResults)?.Result?.ResultDeclarationPointer?.GetDeclaration()?.DeclaredElement is IMethod method)

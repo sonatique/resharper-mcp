@@ -7,7 +7,6 @@ using JetBrains.DocumentManagers.Transactions;
 using JetBrains.ProjectModel;
 using JetBrains.ReSharper.Psi;
 using JetBrains.ReSharper.Psi.Search;
-using JetBrains.ReSharper.Psi.Transactions;
 using JetBrains.ReSharper.Psi.Tree;
 using JetBrains.ReSharper.Refactorings.ChangeSignature;
 using JetBrains.ReSharper.Refactorings.ChangeSignature.Impl;
@@ -151,7 +150,7 @@ namespace ReSharperMcp.Tools
                 return text.Append("not changed: resolve the conflicts first, or pass force: true.").ToString();
 
             // The PSI changes roll back when Execute throws, as in ReSharper's refactoring executer.
-            if (!PsiTransactionCookie.ExecuteConditionally(_solution.GetPsiServices(), () =>
+            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () =>
                 {
                     refactoring.Execute(pi);
                     return true;

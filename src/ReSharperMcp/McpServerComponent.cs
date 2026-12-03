@@ -232,16 +232,36 @@ namespace ReSharperMcp
                             if (!request.Lifetime.IsAlive)
                                 throw new OperationCanceledException();
 
-                            solution.GetPsiServices().Files.CommitAllDocuments();
-                            if (tool is IMcpSelfTransactingWriteTool)
+                            var psi = solution.GetPsiServices();
+                            psi.Files.CommitAllDocuments();
+                            var changed = new HashSet<IPsiSourceFile>();
+                            var rolledBack = false;
+                            var completed = false;
+                            using var observing = Lifetime.Define(request.Lifetime);
+                            psi.Transactions.Observe(observing.Lifetime, new PsiTransactionsObserver
                             {
-                                result = tool.Execute(args);
+                                OnTransactionRollback = _ => rolledBack = true,
+                                OnTransactionAction = action => { if (action.SourceFile != null) changed.Add(action.SourceFile); }
+                            });
+                            try
+                            {
+                                if (tool is IMcpSelfTransactingWriteTool)
+                                {
+                                    result = tool.Execute(args);
+                                }
+                                else
+                                {
+                                    using var transaction = PsiTransactionCookie.CreateAutoCommitCookieWithCachesUpdate(
+                                        psi, $"ReSharperMcp.{tool.Name}");
+                                    result = tool.Execute(args);
+                                }
+
+                                completed = true;
                             }
-                            else
+                            finally
                             {
-                                using var transaction = PsiTransactionCookie.CreateAutoCommitCookieWithCachesUpdate(
-                                    solution.GetPsiServices(), $"ReSharperMcp.{tool.Name}");
-                                result = tool.Execute(args);
+                                if (!completed || rolledBack)
+                                    Reparse(psi, changed, all: !completed);
                             }
                         });
                     }
@@ -361,6 +381,19 @@ namespace ReSharperMcp
             public string Path { get; }
             public ModificationStamp Stamp { get; }
             public DateTime DiskTime { get; }
+        }
+
+        /// <summary>
+        /// A change that fails halfway can leave a file's syntax tree out of step with its document, which the rollback
+        /// does not repair, and a later edit of that tree would write wrong text: such trees are dropped, and ReSharper
+        /// parses the documents again. After a failure every file the change touched; after a rollback, those whose
+        /// tree no longer has their document's text.
+        /// </summary>
+        private static void Reparse(IPsiServices psi, IEnumerable<IPsiSourceFile> files, bool all)
+        {
+            foreach (var file in files.Where(file => file.IsValid()))
+                if (all || PsiHelpers.GetPsiFile(file)?.GetText() != file.Document.GetText())
+                    psi.Files.InvalidatePsiFilesCache(file);
         }
 
         private static string FilePath(IDocument document, ISolution solution) =>

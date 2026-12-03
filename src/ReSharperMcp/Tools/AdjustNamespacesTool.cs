@@ -9,7 +9,6 @@ using JetBrains.Lifetimes;
 using JetBrains.ProjectModel;
 using JetBrains.ReSharper.Psi;
 using JetBrains.ReSharper.Psi.Files;
-using JetBrains.ReSharper.Psi.Transactions;
 using JetBrains.ReSharper.Psi.Tree;
 using JetBrains.ReSharper.Refactorings.Move.AdjustNamespaces;
 using JetBrains.ReSharper.Refactorings.Move.AdjustNamespaces.Impl;
@@ -117,7 +116,7 @@ namespace ReSharperMcp.Tools
             if (!workflow.PreExecute(pi))
                 return "not changed: ReSharper stopped before the change.";
             // The conflicts come with the change itself: it is rolled back unless it may stay.
-            var kept = PsiTransactionCookie.ExecuteConditionally(_solution.GetPsiServices(), () =>
+            var kept = PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () =>
             {
                 executed = workflow.Execute(pi);
                 foreach (var file in files)

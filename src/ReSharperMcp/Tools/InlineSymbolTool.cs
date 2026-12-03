@@ -12,7 +12,6 @@ using JetBrains.ReSharper.Feature.Services.Refactorings;
 using JetBrains.ReSharper.Psi;
 using JetBrains.ReSharper.Psi.Resolve;
 using JetBrains.ReSharper.Psi.Search;
-using JetBrains.ReSharper.Psi.Transactions;
 using JetBrains.ReSharper.Refactorings.Inline;
 using JetBrains.ReSharper.Refactorings.InlineField;
 using JetBrains.ReSharper.Refactorings.InlineVar;
@@ -123,7 +122,7 @@ namespace ReSharperMcp.Tools
 
             // A dry run still runs the change, which is rolled back: some refusals only come from executing it.
             var executed = false;
-            var kept = PsiTransactionCookie.ExecuteConditionally(_solution.GetPsiServices(), () =>
+            var kept = PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () =>
             {
                 executed = workflow.Execute(pi);
                 return executed && !dryRun && (force || conflicts.Count == 0);

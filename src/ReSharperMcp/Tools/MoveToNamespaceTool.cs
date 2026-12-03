@@ -8,7 +8,6 @@ using JetBrains.ProjectModel;
 using JetBrains.ReSharper.Psi;
 using JetBrains.ReSharper.Psi.Caches;
 using JetBrains.ReSharper.Psi.Naming.Impl;
-using JetBrains.ReSharper.Psi.Transactions;
 using JetBrains.ReSharper.Refactorings.Move.MoveToNamespace;
 using JetBrains.Util;
 using Newtonsoft.Json.Linq;
@@ -127,7 +126,7 @@ namespace ReSharperMcp.Tools
                 return text.Append("not moved: resolve the conflicts first, or pass force: true.").ToString();
 
             // As ReSharper's executer does: the PSI changes roll back when Execute fails or throws.
-            if (!PsiTransactionCookie.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.move_to_namespace"))
+            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.move_to_namespace"))
                 return text.Append("not moved: ReSharper did not complete the refactoring.").ToString();
             if (!workflow.PostExecute(pi))
                 return text.Append("not moved: ReSharper stopped after the change, which was rolled back.").ToString();

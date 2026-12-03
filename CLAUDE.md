@@ -200,6 +200,15 @@ Other `IMcpWriteTool` implementations retain main-thread write dispatch. Each
 request has a solution-bound lifetime and a 120-second timeout; termination
 cancels queued work and requests interruption of active background reads.
 
+### ReSharper changes that write wrong text
+A refactoring can leave a file's syntax tree out of step with its document, and every later edit of that tree then
+writes at wrong offsets. Observed: Introduce Variable on a query in an expression-bodied member (`StatementUtil.ConvertToStatementBody`)
+cut text from the next member, or threw when that range passed the end of the file. Two guards:
+- Edit tools run their change through `PsiHelpers.ExecuteConditionally`, not `PsiTransactionCookie`'s: when a file
+  the change touched has a tree whose text is not the document's, it throws, and the change rolls back.
+- After a write tool fails or rolls back, `McpServerComponent` drops the trees of the files it touched that are out of
+  step (all of them after a failure), so ReSharper parses those documents again.
+
 ### Getting PSI files
 `IPsiSourceFile.GetPrimaryPsiFile()` does not exist. For language-agnostic access:
 ```csharp

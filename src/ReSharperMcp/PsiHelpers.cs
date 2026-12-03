@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using JetBrains.Application;
 using JetBrains.DocumentModel;
+using JetBrains.Lifetimes;
 using JetBrains.Util;
 using JetBrains.ProjectModel;
 using JetBrains.ReSharper.Psi;
@@ -12,6 +13,7 @@ using JetBrains.ReSharper.Psi.Caches;
 using JetBrains.ReSharper.Psi.CSharp;
 using JetBrains.ReSharper.Psi.CSharp.Tree;
 using JetBrains.ReSharper.Psi.Files;
+using JetBrains.ReSharper.Psi.Transactions;
 using JetBrains.ReSharper.Psi.Tree;
 using JetBrains.Util.dataStructures.TypedIntrinsics;
 using JetBrains.Util.Logging;
@@ -719,6 +721,28 @@ namespace ReSharperMcp
         /// </remarks>
         public static IFile GetPsiFile(IPsiSourceFile sourceFile) =>
             sourceFile.GetPsiFiles<KnownLanguage>(PsiLanguageCategories.Primary).FirstOrDefault();
+
+        /// <summary>
+        /// <c>PsiTransactionCookie.ExecuteConditionally</c>, which also rolls the change back, and throws, when a file it
+        /// changed has a syntax tree whose text is not its document's: ReSharper then wrote wrong text into the document
+        /// (observed: Introduce Variable on a query in an expression-bodied member).
+        /// </summary>
+        public static bool ExecuteConditionally(IPsiServices psi, Func<bool> action, string commandName)
+        {
+            var changed = new HashSet<IPsiSourceFile>();
+            using var observing = Lifetime.Define();
+            psi.Transactions.Observe(observing.Lifetime, new PsiTransactionsObserver
+            {
+                OnTransactionAction = change => { if (change.SourceFile != null) changed.Add(change.SourceFile); }
+            });
+            return PsiTransactionCookie.ExecuteConditionally(psi, () =>
+            {
+                if (!action()) return false;
+                if (changed.FirstOrDefault(file => file.IsValid() && GetPsiFile(file) is { } tree && tree.GetText() != file.Document.GetText()) is { } wrong)
+                    throw new InvalidOperationException($"the change wrote text into {wrong.GetLocation()} that its syntax tree does not have, so it was rolled back");
+                return true;
+            }, commandName);
+        }
 
         public static ITreeNode GetNodeAtPosition(IPsiSourceFile sourceFile, int line, int column)
         {

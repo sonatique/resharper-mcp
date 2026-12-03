@@ -10,7 +10,6 @@ using JetBrains.Lifetimes;
 using JetBrains.ProjectModel;
 using JetBrains.ReSharper.Feature.Services.Refactorings.Conflicts;
 using JetBrains.ReSharper.Psi;
-using JetBrains.ReSharper.Psi.Transactions;
 using JetBrains.ReSharper.Refactorings.Move.Common;
 using JetBrains.ReSharper.Refactorings.Move.MoveToFolder;
 using JetBrains.ReSharper.Refactorings.Move.MoveToFolder.Impl;
@@ -159,7 +158,7 @@ namespace ReSharperMcp.Tools
             // As ReSharper's executer does: files move first, then the code changes in a PSI transaction.
             if (!workflow.PreExecute(pi))
                 return text.Append("not moved: ReSharper stopped before moving the files.").ToString();
-            if (!PsiTransactionCookie.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.move_to_folder"))
+            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.move_to_folder"))
                 return text.Append("not moved: ReSharper did not complete the refactoring.").ToString();
             if (!workflow.PostExecute(pi))
                 return text.Append("not moved: ReSharper stopped after the change, which was rolled back.").ToString();

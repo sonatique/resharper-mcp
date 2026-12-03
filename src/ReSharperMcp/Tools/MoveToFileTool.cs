@@ -8,7 +8,6 @@ using JetBrains.DocumentManagers.Transactions;
 using JetBrains.Lifetimes;
 using JetBrains.ProjectModel;
 using JetBrains.ReSharper.Psi;
-using JetBrains.ReSharper.Psi.Transactions;
 using JetBrains.ReSharper.Psi.Tree;
 using JetBrains.ReSharper.Refactorings.Move.Impl;
 using JetBrains.ReSharper.Refactorings.Move.MoveTypeDeclarationToFile;
@@ -132,7 +131,7 @@ namespace ReSharperMcp.Tools
             using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.move_to_file", pi);
             if (!workflow.PreExecute(pi))
                 return text.Append("not moved: ReSharper stopped before creating the file.").ToString();
-            if (!PsiTransactionCookie.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.move_to_file"))
+            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.move_to_file"))
                 return text.Append("not moved: ReSharper did not complete the refactoring.").ToString();
             if (!workflow.PostExecute(pi))
                 return text.Append("not moved: ReSharper stopped after the change, which was rolled back.").ToString();

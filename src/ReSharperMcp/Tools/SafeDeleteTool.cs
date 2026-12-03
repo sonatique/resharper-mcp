@@ -7,7 +7,6 @@ using JetBrains.DocumentManagers.Transactions;
 using JetBrains.Lifetimes;
 using JetBrains.ProjectModel;
 using JetBrains.ReSharper.Psi;
-using JetBrains.ReSharper.Psi.Transactions;
 using JetBrains.ReSharper.Refactorings.SafeDeleteTheSecond;
 using JetBrains.ReSharper.Refactorings.SafeDeleteTheSecond.Impl;
 using JetBrains.Util;
@@ -110,7 +109,7 @@ namespace ReSharperMcp.Tools
                 return text.Append("not deleted: resolve the conflicts first, or pass force: true.").ToString();
 
             // As ReSharper's executer does: the PSI changes roll back when Execute fails or throws.
-            if (!PsiTransactionCookie.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.safe_delete"))
+            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.safe_delete"))
                 return text.Append("not deleted: ReSharper did not complete the refactoring.").ToString();
             if (!workflow.PostExecute(pi))
                 return text.Append("not deleted: ReSharper stopped after the change, which was rolled back.").ToString();
