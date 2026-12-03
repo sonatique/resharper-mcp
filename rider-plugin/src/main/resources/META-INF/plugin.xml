@@ -46,6 +46,7 @@
       <li><b>adjust_namespaces</b>: Adjust Namespaces: namespace declarations made to match their folders (write)</li>
       <li><b>move_static_members</b>: Move Static Members: static members moved to another type, usages following (write)</li>
       <li><b>extract_method</b>: Extract Method: C# statements or an expression turned into a new method and a call (write)</li>
+      <li><b>inline_symbol</b>: Inline: a method, property, field or local variable replaced at every usage by its body or value (write)</li>
     </ul>
 
     <p>Supports C#, F#, VB, and any language with a ReSharper PSI implementation.</p>
