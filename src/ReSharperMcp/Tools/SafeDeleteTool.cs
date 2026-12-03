@@ -113,7 +113,7 @@ namespace ReSharperMcp.Tools
                 return text.Append("not deleted: ReSharper did not complete the refactoring.").ToString();
             if (!workflow.PostExecute(pi))
                 return text.Append("not deleted: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = transaction.Commit(pi);
+            var committed = PsiHelpers.Committed(transaction.Commit(pi));
             if (!committed.Successful)
                 return text.Append($"not deleted: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 

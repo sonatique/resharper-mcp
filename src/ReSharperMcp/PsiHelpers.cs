@@ -746,6 +746,19 @@ namespace ReSharperMcp
             }, commandName);
         }
 
+        /// <summary>
+        /// A solution transaction's commit result, or <see cref="CommitRefused"/> when Visual Studio refused the commit
+        /// as it reloaded a file the change touched, such as one an earlier call had just saved: nothing was written.
+        /// </summary>
+        public static T Committed<T>(T result) where T : TransactionCommitResult =>
+            result.EnsureWritableResult == EnsureWritableResult.CHANGES_DETECTED ? throw new CommitRefused(result.EnsureWritableMessage) : result;
+
+        /// <summary>A commit Visual Studio refused, with nothing written; the call can run again.</summary>
+        public sealed class CommitRefused : Exception
+        {
+            public CommitRefused(string message) : base(message) { }
+        }
+
         public static ITreeNode GetNodeAtPosition(IPsiSourceFile sourceFile, int line, int column)
         {
             var psiFile = GetPsiFile(sourceFile);

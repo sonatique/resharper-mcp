@@ -227,7 +227,7 @@ namespace ReSharperMcp.Tools
                 return text.Append("not introduced: ReSharper stopped after the change, which was rolled back.").ToString();
             if (name != null && result != null && result.VariableName != name)
                 Rename(result, name);
-            var committed = transaction.Commit(pi);
+            var committed = PsiHelpers.Committed(transaction.Commit(pi));
             if (!committed.Successful)
                 return text.Append($"not introduced: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 

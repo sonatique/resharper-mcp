@@ -136,7 +136,7 @@ namespace ReSharperMcp.Tools
                 return text.Append("not inlined: resolve the conflicts first, or pass force: true.").ToString();
             if (!workflow.PostExecute(pi))
                 return text.Append("not inlined: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = transaction.Commit(pi);
+            var committed = PsiHelpers.Committed(transaction.Commit(pi));
             if (!committed.Successful)
                 return text.Append($"not inlined: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 

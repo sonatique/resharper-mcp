@@ -94,7 +94,9 @@ reloading it from disk) gets a single save to clear its unsaved flag: some keep 
 Never saved: documents with the user's own unsaved edits before the call (text different from disk, line endings
 included, or file unreadable), and a document the user edits or another program writes during the save window; the
 result names each. A file rewritten with the text it had before the edit is not another program's: it is a save that reached Visual
-Studio before the edit. `dryRun` counts only for tools whose schema declares it. Only `rename_symbol`, `safe_delete`,
+Studio before the edit. A commit soon after Visual Studio saved a file the change touches can be refused while Visual
+Studio reloads it (`EnsureWritableResult.CHANGES_DETECTED`, nothing written): tools commit through `PsiHelpers.Committed`,
+which throws `CommitRefused`, and `McpServerComponent` runs the call once more after 2 s. `dryRun` counts only for tools whose schema declares it. Only `rename_symbol`, `safe_delete`,
 `change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`, `adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol` and `fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` checks the saving.
 
 ## Tools

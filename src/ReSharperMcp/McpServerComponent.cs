@@ -34,6 +34,7 @@ namespace ReSharperMcp
         private const int ToolTimeoutSeconds = 120;
         private static readonly TimeSpan SaveTimeout = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan SavePoll = TimeSpan.FromMilliseconds(300);
+        private static readonly TimeSpan CommitRetryDelay = TimeSpan.FromSeconds(2);
         private readonly McpShellComponent _shellComponent;
         private readonly string _solutionPath;
         private readonly SolutionRoot _root;
@@ -193,24 +194,40 @@ namespace ReSharperMcp
                 if (tool is IMcpExpandableTool expandable)
                     args = expandable.Expand(args);
 
-                var disk = await _diskSync.Run(request.Lifetime, execution, FileArguments.Absolute(args, _root))
-                    .ConfigureAwait(false);
-
-                var refusal = Refusal(disk);
-                if (refusal != null)
-                    return new { error = refusal };
-
-                var result = await (tool switch
+                for (var attempt = 1; ; attempt++)
                 {
-                    IMcpAsyncTool asyncTool => asyncTool.ExecuteAsync(args, execution),
-                    IMcpWriteTool => ExecuteWriteAsync(),
-                    _ => execution.Read(() => tool.Execute(args)),
-                }).ConfigureAwait(false);
+                    var disk = await _diskSync.Run(request.Lifetime, execution, FileArguments.Absolute(args, _root))
+                        .ConfigureAwait(false);
 
-                if (saving is { } edits)
-                    result = WithNotes(result, await SaveAsync(edits.Operations, edits.Edited, edits.Kept).ConfigureAwait(false));
+                    var refusal = Refusal(disk);
+                    if (refusal != null)
+                        return new { error = refusal };
 
-                return WithNotes(result, Notes(disk, requested));
+                    object result;
+                    try
+                    {
+                        result = await (tool switch
+                        {
+                            IMcpAsyncTool asyncTool => asyncTool.ExecuteAsync(args, execution),
+                            IMcpWriteTool => ExecuteWriteAsync(),
+                            _ => execution.Read(() => tool.Execute(args)),
+                        }).ConfigureAwait(false);
+                    }
+                    // Visual Studio reloads a file for a while after it saved it, and refuses a commit meanwhile.
+                    catch (PsiHelpers.CommitRefused refused)
+                    {
+                        saving = null;
+                        if (attempt > 1)
+                            return new { error = $"Not changed: {Host.Name} refused the change ({refused.Message}); re-run the call." };
+                        await Task.Delay(CommitRetryDelay, timer.Token).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    if (saving is { } edits)
+                        result = WithNotes(result, await SaveAsync(edits.Operations, edits.Edited, edits.Kept).ConfigureAwait(false));
+
+                    return WithNotes(result, Notes(disk, requested));
+                }
             }
 
             Task<object> ExecuteWriteAsync() =>

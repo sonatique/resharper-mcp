@@ -156,7 +156,7 @@ namespace ReSharperMcp.Tools
                     return true;
                 }, "ReSharperMcp.change_signature"))
                 return text.Append("not changed: ReSharper did not complete the refactoring.").ToString();
-            var committed = transaction.Commit(pi);
+            var committed = PsiHelpers.Committed(transaction.Commit(pi));
             if (!committed.Successful)
                 return text.Append($"not changed: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 
