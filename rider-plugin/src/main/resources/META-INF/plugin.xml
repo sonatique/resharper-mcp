@@ -51,6 +51,7 @@
       <li><b>pull_members_up</b>: Pull Members Up: members moved to a base class or interface, or declared abstract there (write)</li>
       <li><b>push_members_down</b>: Push Members Down: members moved to the types inheriting their type (write)</li>
       <li><b>extract_interface</b>: Extract Interface: a new interface with members of a type, which implements it (write)</li>
+      <li><b>extract_superclass</b>: Extract Superclass: a new base class with members of a class, which inherits it (write)</li>
     </ul>
 
     <p>Supports C#, F#, VB, and any language with a ReSharper PSI implementation.</p>
