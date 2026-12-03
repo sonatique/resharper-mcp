@@ -311,7 +311,9 @@ namespace ReSharperMcp
                                 typed.Add(document.Path);
                             else if (DiskSync.HasText(document.Path, document.Document.GetText()))
                                 saved.Add(document.Path);
-                            else if (DiskSync.WriteTime(document.Path) != document.DiskTime)
+                            // Rewritten with its old text is not another program: a save that reached Visual Studio before the edit.
+                            else if (DiskSync.WriteTime(document.Path) != document.DiskTime
+                                     && !DiskSync.HasText(document.Path, document.DiskText))
                                 written.Add(document.Path);
                             else
                             {
@@ -374,7 +376,8 @@ namespace ReSharperMcp
                 Path = path;
                 Stamp = document.LastModificationStamp;
                 DiskTime = DiskSync.WriteTime(path);
-                SameAsDisk = DiskSync.HasText(path, document.GetText());
+                DiskText = DiskSync.Text(path);
+                SameAsDisk = DiskText != null && DiskText == document.GetText();
             }
 
             public IDocument Document { get; }
@@ -383,6 +386,7 @@ namespace ReSharperMcp
             public string Path { get; }
             public ModificationStamp Stamp { get; }
             public DateTime DiskTime { get; }
+            public string DiskText { get; }
         }
 
         /// <summary>

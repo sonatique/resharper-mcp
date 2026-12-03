@@ -93,7 +93,8 @@ One left with the disk's text (a dry run, a conflict search or a failing tool ro
 reloading it from disk) gets a single save to clear its unsaved flag: some keep the flag however often they are saved.
 Never saved: documents with the user's own unsaved edits before the call (text different from disk, line endings
 included, or file unreadable), and a document the user edits or another program writes during the save window; the
-result names each. `dryRun` counts only for tools whose schema declares it. Only `rename_symbol`, `safe_delete`,
+result names each. A file rewritten with the text it had before the edit is not another program's: it is a save that reached Visual
+Studio before the edit. `dryRun` counts only for tools whose schema declares it. Only `rename_symbol`, `safe_delete`,
 `change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`, `adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol` and `fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` checks the saving.
 
 ## Tools
