@@ -78,7 +78,6 @@ namespace ReSharperMcp.Tools
 
             using var context = CompilationContexts.For(element);
             using var lifetime = new LifetimeDefinition();
-            var pi = NullProgressIndicator.Create();
             var dataContext = HeadlessContext.Create(_solution, _components, element, lifetime.Lifetime);
             var workflow = new EncapsulateField(_solution) { WorkflowExecuterLifetime = lifetime.Lifetime };
             if (!workflow.IsAvailable(dataContext) || !workflow.Initialize(dataContext))
@@ -112,8 +111,8 @@ namespace ReSharperMcp.Tools
                 .Append(file != null ? $"  {root.Relative(file)}:{line}" : "").AppendLine()
                 .AppendLine(existing != null ? $"  with existing property {existing.ShortName}"
                     : $"  in {(model.UseAutoProperty ? "auto-property" : "property")} {model.PropertyName} ({model.AccessRights.ToString().ToLowerInvariant()})");
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.encapsulate_field", pi);
-            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(pi, false), _solution);
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.encapsulate_field", NullProgressIndicator.Create());
+            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(NullProgressIndicator.Create(), false), _solution);
             if (conflicts == null)
                 return text.Append("not encapsulated: ReSharper could not check for conflicts.").ToString();
             if (conflicts.Count > 0)
@@ -127,7 +126,7 @@ namespace ReSharperMcp.Tools
             var executed = false;
             var kept = PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () =>
             {
-                executed = workflow.Execute(pi);
+                executed = workflow.Execute(NullProgressIndicator.Create());
                 return executed && !dryRun && (force || conflicts.Count == 0);
             }, "ReSharperMcp.encapsulate_field");
 
@@ -137,13 +136,13 @@ namespace ReSharperMcp.Tools
                 return text.Append("dry run: nothing changed.").ToString();
             if (!kept)
                 return text.Append("not encapsulated: resolve the conflicts first, or pass force: true.").ToString();
-            if (!workflow.PostExecute(pi))
+            if (!workflow.PostExecute(NullProgressIndicator.Create()))
                 return text.Append("not encapsulated: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not encapsulated: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 
-            workflow.SuccessfulFinish(pi);
+            workflow.SuccessfulFinish(NullProgressIndicator.Create());
             return text.Append("encapsulated.").ToString();
         }
 

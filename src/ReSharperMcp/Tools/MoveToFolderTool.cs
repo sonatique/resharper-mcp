@@ -113,7 +113,6 @@ namespace ReSharperMcp.Tools
 
             var sources = items.Select(item => item.ParentFolder).Where(source => source is not null and not IProject).Distinct().ToList();
             using var lifetime = new LifetimeDefinition();
-            var pi = NullProgressIndicator.Create();
             var dataContext = HeadlessContext.Create(_solution, _components, items.Cast<IProjectModelElement>().ToArray(), lifetime.Lifetime);
             var workflow = new MoveToFolderWorkflow(_solution, "ReSharperMcp.MoveToFolder") { WorkflowExecuterLifetime = lifetime.Lifetime };
             if (!workflow.IsAvailable(dataContext) || !workflow.Initialize(dataContext))
@@ -125,7 +124,7 @@ namespace ReSharperMcp.Tools
                 text.Append("  ").AppendLine(root.Relative(item.Location.FullPath));
 
             // A new folder joins the project inside the transaction, so a dry run or a refusal removes it again.
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.move_to_folder", pi);
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.move_to_folder", NullProgressIndicator.Create());
             target ??= MoveUtil.CreateProjectFolderFromFullPath(_solution, ProjectPath(owner, targetPath));
             if (target == null)
                 return new { error = $"'{root.Relative(targetPath)}' could not be created in project '{owner.Name}'." };
@@ -135,8 +134,8 @@ namespace ReSharperMcp.Tools
 
             // The provider takes the place of the dialog; with it, the first page commits itself and collects the conflicts.
             workflow.SetDataProvider(new MoveToFolderDataProvider(fixNamespaces, true, target, new List<string>(), new List<string>()));
-            for (var page = workflow.FirstPendingRefactoringPage; page != null; page = page.Commit(pi))
-                if (!page.Initialize(pi))
+            for (var page = workflow.FirstPendingRefactoringPage; page != null; page = page.Commit(NullProgressIndicator.Create()))
+                if (!page.Initialize(NullProgressIndicator.Create()))
                     return text.Append($"not moved: Move to Folder stopped at '{page.Title}'.").ToString();
 
             var executer = workflow.Executer;
@@ -156,17 +155,17 @@ namespace ReSharperMcp.Tools
                 return text.Append("not moved: resolve the conflicts first, or pass force: true.").ToString();
 
             // As ReSharper's executer does: files move first, then the code changes in a PSI transaction.
-            if (!workflow.PreExecute(pi))
+            if (!workflow.PreExecute(NullProgressIndicator.Create()))
                 return text.Append("not moved: ReSharper stopped before moving the files.").ToString();
-            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.move_to_folder"))
+            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(NullProgressIndicator.Create()), "ReSharperMcp.move_to_folder"))
                 return text.Append("not moved: ReSharper did not complete the refactoring.").ToString();
-            if (!workflow.PostExecute(pi))
+            if (!workflow.PostExecute(NullProgressIndicator.Create()))
                 return text.Append("not moved: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not moved: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 
-            workflow.SuccessfulFinish(pi);
+            workflow.SuccessfulFinish(NullProgressIndicator.Create());
             text.Append("moved.");
             foreach (var emptied in sources.Where(source => source.IsValid() && source.GetSubItems().Count == 0))
                 text.AppendLine().Append($"note: '{root.Relative(emptied.Location.FullPath)}' is empty now; it stays in the project.");

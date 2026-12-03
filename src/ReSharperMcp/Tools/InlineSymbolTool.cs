@@ -82,7 +82,6 @@ namespace ReSharperMcp.Tools
             var root = SolutionRoot.Of(_solution);
             using var context = CompilationContexts.For(element);
             using var lifetime = new LifetimeDefinition();
-            var pi = NullProgressIndicator.Create();
             var dataContext = HeadlessContext.Create(_solution, _components, element, lifetime.Lifetime);
 
             DrivenRefactoringWorkflow workflow;
@@ -109,8 +108,8 @@ namespace ReSharperMcp.Tools
 
             var text = new StringBuilder().Append("inline ").Append(kind).Append(' ').Append(name)
                 .Append(file != null ? $"  {root.Relative(file)}:{line}" : "").AppendLine();
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.inline_symbol", pi);
-            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(pi, false), _solution);
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.inline_symbol", NullProgressIndicator.Create());
+            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(NullProgressIndicator.Create(), false), _solution);
             if (conflicts == null)
                 return text.Append("not inlined: ReSharper could not check for conflicts.").ToString();
             if (conflicts.Count > 0)
@@ -124,7 +123,7 @@ namespace ReSharperMcp.Tools
             var executed = false;
             var kept = PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () =>
             {
-                executed = workflow.Execute(pi);
+                executed = workflow.Execute(NullProgressIndicator.Create());
                 return executed && !dryRun && (force || conflicts.Count == 0);
             }, "ReSharperMcp.inline_symbol");
 
@@ -134,13 +133,13 @@ namespace ReSharperMcp.Tools
                 return text.Append("dry run: nothing changed.").ToString();
             if (!kept)
                 return text.Append("not inlined: resolve the conflicts first, or pass force: true.").ToString();
-            if (!workflow.PostExecute(pi))
+            if (!workflow.PostExecute(NullProgressIndicator.Create()))
                 return text.Append("not inlined: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not inlined: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 
-            workflow.SuccessfulFinish(pi);
+            workflow.SuccessfulFinish(NullProgressIndicator.Create());
             return text.Append("inlined.").ToString();
         }
 

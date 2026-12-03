@@ -112,7 +112,6 @@ namespace ReSharperMcp.Tools
             var line = range.IsValid() ? PsiHelpers.GetLineColumn(range.StartOffset).line : 0;
             using var context = CompilationContexts.For(element);
             using var lifetime = new LifetimeDefinition();
-            var pi = NullProgressIndicator.Create();
             var dataContext = HeadlessContext.Create(_solution, _components, element, lifetime.Lifetime);
             var workflow = new MoveToFileWorkflow(_solution, "ReSharperMcp.MoveToFile", null) { WorkflowExecuterLifetime = lifetime.Lifetime };
             workflow.SetDataProvider(new MoveToFileDataProvider(fileName, declaration, true));
@@ -128,14 +127,14 @@ namespace ReSharperMcp.Tools
             if (dryRun)
                 return text.Append("dry run: nothing changed.").ToString();
 
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.move_to_file", pi);
-            if (!workflow.PreExecute(pi))
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.move_to_file", NullProgressIndicator.Create());
+            if (!workflow.PreExecute(NullProgressIndicator.Create()))
                 return text.Append("not moved: ReSharper stopped before creating the file.").ToString();
-            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.move_to_file"))
+            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(NullProgressIndicator.Create()), "ReSharperMcp.move_to_file"))
                 return text.Append("not moved: ReSharper did not complete the refactoring.").ToString();
-            if (!workflow.PostExecute(pi))
+            if (!workflow.PostExecute(NullProgressIndicator.Create()))
                 return text.Append("not moved: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not moved: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 

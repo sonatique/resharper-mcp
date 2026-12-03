@@ -333,6 +333,8 @@ Never show the notice from a tool (it is a modal `MessageBox`).
 ### Small API traps
 - `IPsiSourceFile.PsiModule` is a property; there is no `GetPsiModule()` extension for it.
 - `psiFile.Descendants().OfType<T>()` returns a struct enumerator, not `IEnumerable<T>`: `foreach` it, no LINQ.
+- A progress indicator serves one task: a second `Start`, or advancing past its total, logs an error (over a thousand for
+  one conflict search). Give each ReSharper call its own `NullProgressIndicator.Create()`.
 
 ### Daemon API
 `IDaemon` has no public "get current highlightings" API. For file errors, walk the PSI tree:

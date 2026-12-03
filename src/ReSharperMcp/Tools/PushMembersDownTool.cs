@@ -118,7 +118,6 @@ namespace ReSharperMcp.Tools
 
             using var context = CompilationContexts.For(members[0]);
             using var lifetime = new LifetimeDefinition();
-            var pi = NullProgressIndicator.Create();
             var dataContext = HeadlessContext.Create(_solution, _components, members[0], lifetime.Lifetime);
             var workflow = new PushDown(_solution) { WorkflowExecuterLifetime = lifetime.Lifetime };
             if (source == null || !workflow.IsAvailable(dataContext))
@@ -155,8 +154,8 @@ namespace ReSharperMcp.Tools
                 info.UpdateType();
             }
 
-            for (var pending = workflow.FirstPendingRefactoringPage; pending != null; pending = pending.Commit(pi))
-                if (!pending.Initialize(pi))
+            for (var pending = workflow.FirstPendingRefactoringPage; pending != null; pending = pending.Commit(NullProgressIndicator.Create()))
+                if (!pending.Initialize(NullProgressIndicator.Create()))
                     return new { error = "Push Members Down stopped before the change." };
             if (!workflow.Validate())
                 return new { error = $"ReSharper refuses to push these members down from '{source.GetClrName().FullName}'." };
@@ -167,8 +166,8 @@ namespace ReSharperMcp.Tools
             foreach (var info in infos.Where(info => info.Included))
                 text.Append("  ").Append(source.GetClrName().FullName).Append('.').Append(info.DeclaredElement.ShortName)
                     .Append(Where(info.DeclaredElement)).AppendLine(info.MakeSourceAbstract ? "  (abstract in the source)" : "");
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.push_members_down", pi);
-            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(pi, false), _solution);
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.push_members_down", NullProgressIndicator.Create());
+            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(NullProgressIndicator.Create(), false), _solution);
             if (conflicts == null)
                 return text.Append("not pushed down: ReSharper could not check for conflicts.").ToString();
             if (conflicts.Count > 0)
@@ -183,15 +182,15 @@ namespace ReSharperMcp.Tools
             if (conflicts.Count > 0 && !force)
                 return text.Append("not pushed down: resolve the conflicts first, or pass force: true.").ToString();
 
-            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.push_members_down"))
+            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(NullProgressIndicator.Create()), "ReSharperMcp.push_members_down"))
                 return text.Append("not pushed down: ReSharper did not complete the refactoring.").ToString();
-            if (!workflow.PostExecute(pi))
+            if (!workflow.PostExecute(NullProgressIndicator.Create()))
                 return text.Append("not pushed down: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not pushed down: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 
-            workflow.SuccessfulFinish(pi);
+            workflow.SuccessfulFinish(NullProgressIndicator.Create());
             return text.Append("pushed down.").ToString();
         }
 

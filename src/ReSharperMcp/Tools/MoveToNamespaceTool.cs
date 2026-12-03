@@ -86,7 +86,6 @@ namespace ReSharperMcp.Tools
             var location = $"{SolutionRoot.Of(_solution).Relative(file)}:{line}";
             using var context = CompilationContexts.For(element);
             using var lifetime = new LifetimeDefinition();
-            var pi = NullProgressIndicator.Create();
             var dataContext = HeadlessContext.Create(_solution, _components, element, lifetime.Lifetime);
 
             // The data model takes the target from the provider when the workflow initializes, and no page is shown.
@@ -100,9 +99,9 @@ namespace ReSharperMcp.Tools
 
             var text = new StringBuilder().Append("move of ").Append(name).Append(" to namespace ")
                 .Append(target).Append("  ").Append(location).AppendLine();
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.move_to_namespace", pi);
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.move_to_namespace", NullProgressIndicator.Create());
             var searcher = workflow.ConflictSearcher;
-            var conflicts = searcher == null ? new List<string>() : RefactoringConflicts.Lines(searcher.SearchConflicts(pi, false), _solution);
+            var conflicts = searcher == null ? new List<string>() : RefactoringConflicts.Lines(searcher.SearchConflicts(NullProgressIndicator.Create(), false), _solution);
             if (conflicts == null)
                 return text.Append("not moved: ReSharper could not check for conflicts.").ToString();
             // ReSharper's own search lets a type join a namespace that already declares that name.
@@ -126,15 +125,15 @@ namespace ReSharperMcp.Tools
                 return text.Append("not moved: resolve the conflicts first, or pass force: true.").ToString();
 
             // As ReSharper's executer does: the PSI changes roll back when Execute fails or throws.
-            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.move_to_namespace"))
+            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(NullProgressIndicator.Create()), "ReSharperMcp.move_to_namespace"))
                 return text.Append("not moved: ReSharper did not complete the refactoring.").ToString();
-            if (!workflow.PostExecute(pi))
+            if (!workflow.PostExecute(NullProgressIndicator.Create()))
                 return text.Append("not moved: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not moved: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 
-            workflow.SuccessfulFinish(pi);
+            workflow.SuccessfulFinish(NullProgressIndicator.Create());
             return text.Append("moved.").ToString();
         }
 

@@ -89,7 +89,6 @@ namespace ReSharperMcp.Tools
 
             using var context = CompilationContexts.For(type);
             using var lifetime = new LifetimeDefinition();
-            var pi = NullProgressIndicator.Create();
             var dataContext = HeadlessContext.Create(_solution, _components, type, lifetime.Lifetime);
             var workflow = new ExtractInterface(_solution) { WorkflowExecuterLifetime = lifetime.Lifetime };
             if (!workflow.IsAvailable(dataContext) || !workflow.Initialize(dataContext))
@@ -122,8 +121,8 @@ namespace ReSharperMcp.Tools
             foreach (var node in model.Members)
                 node.Included = node is ExtractInterfaceMemberInfo info && chosen.Contains(info);
 
-            for (var pending = workflow.FirstPendingRefactoringPage; pending != null; pending = pending.Commit(pi))
-                if (!pending.Initialize(pi))
+            for (var pending = workflow.FirstPendingRefactoringPage; pending != null; pending = pending.Commit(NullProgressIndicator.Create()))
+                if (!pending.Initialize(NullProgressIndicator.Create()))
                     return new { error = "Extract Interface stopped before the change." };
             if (!workflow.Validate())
                 return new { error = $"ReSharper refuses to extract this interface from '{type.GetClrName().FullName}'." };
@@ -144,10 +143,10 @@ namespace ReSharperMcp.Tools
                 .Append(sameFile ? "  in the same file" : "  to new file " + root.Relative(newFile)).AppendLine();
             foreach (var info in chosen)
                 text.Append("  ").Append(info.DeclaredElement.ShortName).AppendLine(Where(info.DeclaredElement));
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.extract_interface", pi);
-            if (!workflow.PreExecute(pi))
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.extract_interface", NullProgressIndicator.Create());
+            if (!workflow.PreExecute(NullProgressIndicator.Create()))
                 return text.Append("not extracted: ReSharper stopped before creating the file.").ToString();
-            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(pi, false), _solution);
+            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(NullProgressIndicator.Create(), false), _solution);
             if (conflicts == null)
                 return text.Append("not extracted: ReSharper could not check for conflicts.").ToString();
             if (conflicts.Count > 0)
@@ -162,15 +161,15 @@ namespace ReSharperMcp.Tools
             if (conflicts.Count > 0 && !force)
                 return text.Append("not extracted: resolve the conflicts first, or pass force: true.").ToString();
 
-            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.extract_interface"))
+            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(NullProgressIndicator.Create()), "ReSharperMcp.extract_interface"))
                 return text.Append("not extracted: ReSharper did not complete the refactoring.").ToString();
-            if (!workflow.PostExecute(pi))
+            if (!workflow.PostExecute(NullProgressIndicator.Create()))
                 return text.Append("not extracted: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not extracted: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 
-            workflow.SuccessfulFinish(pi);
+            workflow.SuccessfulFinish(NullProgressIndicator.Create());
             return text.Append("extracted.").ToString();
         }
 

@@ -76,7 +76,6 @@ namespace ReSharperMcp.Tools
             var location = $"{SolutionRoot.Of(_solution).Relative(file)}:{line}";
             using var context = CompilationContexts.For(element);
             using var lifetime = new LifetimeDefinition();
-            var pi = NullProgressIndicator.Create();
             var dataContext = HeadlessContext.Create(_solution, _components, element, lifetime.Lifetime);
 
             var workflow = new SafeDeleteWorkflow(_solution, "ReSharperMcp.SafeDelete") { WorkflowExecuterLifetime = lifetime.Lifetime };
@@ -87,13 +86,13 @@ namespace ReSharperMcp.Tools
             // hierarchy of an overridable member.
             workflow.SetDataProvider(new SafeDeleteDataProvider(
                 DeleteHierarchyMemberData.ProcessHierarchyMemberTypes.Single, false, DeleteClassData.UsagesProcessingTypes.None));
-            for (var page = workflow.FirstPendingRefactoringPage; page != null; page = page.Commit(pi))
-                if (!page.Initialize(pi))
+            for (var page = workflow.FirstPendingRefactoringPage; page != null; page = page.Commit(NullProgressIndicator.Create()))
+                if (!page.Initialize(NullProgressIndicator.Create()))
                     return new { error = $"Safe Delete of '{name}' stopped at '{page.Title}'." };
 
             var text = new StringBuilder().Append("safe delete of ").Append(name).Append("  ").Append(location).AppendLine();
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.safe_delete", pi);
-            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(pi, false), _solution);
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.safe_delete", NullProgressIndicator.Create());
+            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(NullProgressIndicator.Create(), false), _solution);
             if (conflicts == null)
                 return text.Append("not deleted: ReSharper could not check for conflicts.").ToString();
             if (conflicts.Count > 0)
@@ -109,15 +108,15 @@ namespace ReSharperMcp.Tools
                 return text.Append("not deleted: resolve the conflicts first, or pass force: true.").ToString();
 
             // As ReSharper's executer does: the PSI changes roll back when Execute fails or throws.
-            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.safe_delete"))
+            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(NullProgressIndicator.Create()), "ReSharperMcp.safe_delete"))
                 return text.Append("not deleted: ReSharper did not complete the refactoring.").ToString();
-            if (!workflow.PostExecute(pi))
+            if (!workflow.PostExecute(NullProgressIndicator.Create()))
                 return text.Append("not deleted: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not deleted: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 
-            workflow.SuccessfulFinish(pi);
+            workflow.SuccessfulFinish(NullProgressIndicator.Create());
             return text.Append("deleted.").ToString();
         }
     }

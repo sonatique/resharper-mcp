@@ -124,7 +124,6 @@ namespace ReSharperMcp.Tools
 
             using var context = CompilationContexts.For(sourceFile);
             using var lifetime = new LifetimeDefinition();
-            var pi = NullProgressIndicator.Create();
             var occurrences = new Occurrences(all);
             DrivenRefactoringWorkflow workflow = kind switch
             {
@@ -180,14 +179,14 @@ namespace ReSharperMcp.Tools
             }
 
             var pending = workflow.FirstPendingRefactoringPage;
-            for (; pending != null; pending = pending.Commit(pi))
-                if (!pending.Initialize(pi))
+            for (; pending != null; pending = pending.Commit(NullProgressIndicator.Create()))
+                if (!pending.Initialize(NullProgressIndicator.Create()))
                     return new { error = $"Introduce {kind} stopped at '{pending.Title}'." };
 
             var text = new StringBuilder().Append("introduce ").Append(kind).Append(" for '").Append(snippet).Append("'  ").AppendLine(where);
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.introduce_symbol", pi);
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.introduce_symbol", NullProgressIndicator.Create());
             var searcher = workflow.ConflictSearcher;
-            var conflicts = searcher == null ? new List<string>() : RefactoringConflicts.Lines(searcher.SearchConflicts(pi, false), _solution);
+            var conflicts = searcher == null ? new List<string>() : RefactoringConflicts.Lines(searcher.SearchConflicts(NullProgressIndicator.Create(), false), _solution);
             if (conflicts == null)
                 return text.Append("not introduced: ReSharper could not check for conflicts.").ToString();
             if (clash != null)
@@ -202,7 +201,7 @@ namespace ReSharperMcp.Tools
             var executed = false;
             var kept = PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () =>
             {
-                executed = workflow.Execute(pi);
+                executed = workflow.Execute(NullProgressIndicator.Create());
                 return executed && !dryRun && (force || conflicts.Count == 0);
             }, "ReSharperMcp.introduce_symbol");
 
@@ -223,17 +222,17 @@ namespace ReSharperMcp.Tools
                 return text.Append($"dry run: would introduce {summary}; nothing changed.").ToString();
             if (!kept)
                 return text.Append("not introduced: resolve the conflicts first, or pass force: true.").ToString();
-            if (!workflow.PostExecute(pi))
+            if (!workflow.PostExecute(NullProgressIndicator.Create()))
                 return text.Append("not introduced: ReSharper stopped after the change, which was rolled back.").ToString();
             if (name != null && result != null && result.VariableName != name)
                 Rename(result, name);
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not introduced: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 
             // Introduce Variable's finish starts the editor's name hotspots, which need a real editor.
             if (workflow is not Variable)
-                workflow.SuccessfulFinish(pi);
+                workflow.SuccessfulFinish(NullProgressIndicator.Create());
             return text.Append($"introduced {summary}.").ToString();
         }
 

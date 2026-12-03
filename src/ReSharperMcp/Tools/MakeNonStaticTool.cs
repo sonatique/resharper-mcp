@@ -74,7 +74,6 @@ namespace ReSharperMcp.Tools
 
             using var context = CompilationContexts.For(element);
             using var lifetime = new LifetimeDefinition();
-            var pi = NullProgressIndicator.Create();
             var dataContext = HeadlessContext.Create(_solution, _components, element, lifetime.Lifetime);
             var workflow = new MakeNonStaticWorkflow(_solution, "ReSharperMcp.MakeNonStatic") { WorkflowExecuterLifetime = lifetime.Lifetime };
             if (!workflow.IsAvailable(dataContext) || !workflow.Initialize(dataContext))
@@ -97,8 +96,8 @@ namespace ReSharperMcp.Tools
                 .Append(file != null ? $"  {SolutionRoot.Of(_solution).Relative(file)}:{line}" : "").AppendLine()
                 .Append("  parameter ").Append(parameter.ShortName).Append(" becomes 'this'; the method moves to ")
                 .AppendLine(target?.GetClrName().FullName);
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.make_non_static", pi);
-            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(pi, false), _solution);
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.make_non_static", NullProgressIndicator.Create());
+            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(NullProgressIndicator.Create(), false), _solution);
             if (conflicts == null)
                 return text.Append("not made non-static: ReSharper could not check for conflicts.").ToString();
             if (conflicts.Count > 0)
@@ -112,7 +111,7 @@ namespace ReSharperMcp.Tools
             var executed = false;
             var kept = PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () =>
             {
-                executed = workflow.Execute(pi);
+                executed = workflow.Execute(NullProgressIndicator.Create());
                 return executed && !dryRun && (force || conflicts.Count == 0);
             }, "ReSharperMcp.make_non_static");
 
@@ -122,13 +121,13 @@ namespace ReSharperMcp.Tools
                 return text.Append("dry run: nothing changed.").ToString();
             if (!kept)
                 return text.Append("not made non-static: resolve the conflicts first, or pass force: true.").ToString();
-            if (!workflow.PostExecute(pi))
+            if (!workflow.PostExecute(NullProgressIndicator.Create()))
                 return text.Append("not made non-static: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not made non-static: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 
-            workflow.SuccessfulFinish(pi);
+            workflow.SuccessfulFinish(NullProgressIndicator.Create());
             return text.Append("made non-static.").ToString();
         }
 

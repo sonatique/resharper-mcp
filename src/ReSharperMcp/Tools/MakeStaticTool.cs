@@ -92,7 +92,6 @@ namespace ReSharperMcp.Tools
 
             using var context = CompilationContexts.For(element);
             using var lifetime = new LifetimeDefinition();
-            var pi = NullProgressIndicator.Create();
             var dataContext = HeadlessContext.Create(_solution, _components, element, lifetime.Lifetime);
             var workflow = new MakeStaticWorkflow(_solution, "ReSharperMcp.MakeStatic", null) { WorkflowExecuterLifetime = lifetime.Lifetime };
             if (!workflow.IsAvailable(dataContext) || !workflow.Initialize(dataContext))
@@ -102,7 +101,7 @@ namespace ReSharperMcp.Tools
             IRefactoringPage pending = workflow.FirstPendingRefactoringPage;
             if (pending is MakeStaticPage page)
             {
-                if (!page.Initialize(pi))
+                if (!page.Initialize(NullProgressIndicator.Create()))
                     return new { error = "Make Static stopped before the change." };
                 if (option == MakeStaticOption.AddParameters && !page.CanHaveParameters
                     || option == MakeStaticOption.AddThis && page.ThisParameterName == null)
@@ -114,7 +113,7 @@ namespace ReSharperMcp.Tools
             }
             else if (option is { } chosen && chosen != MakeStaticOption.NoParameters)
                 return new { error = $"'{name}' can only be made static as is: pass no option." };
-            for (; pending != null; pending = pending.Commit(pi)) { }
+            for (; pending != null; pending = pending.Commit(NullProgressIndicator.Create())) { }
             if (!workflow.Validate())
                 return new { error = $"ReSharper refuses to make '{name}' static." };
 
@@ -126,10 +125,10 @@ namespace ReSharperMcp.Tools
                     : provider.Policy == MakeStaticOption.AddParameters ? "  a parameter for each instance value the body uses"
                     : workflow.Model.Collector?.EffectivelyStatic == false ? "  no parameters: the body uses the instance and will not compile"
                     : "  no parameters");
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.make_static", pi);
-            if (!workflow.PreExecute(pi))
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.make_static", NullProgressIndicator.Create());
+            if (!workflow.PreExecute(NullProgressIndicator.Create()))
                 return text.Append("not made static: ReSharper stopped before the change.").ToString();
-            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(pi, false), _solution);
+            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(NullProgressIndicator.Create(), false), _solution);
             if (conflicts == null)
                 return text.Append("not made static: ReSharper could not check for conflicts.").ToString();
             if (conflicts.Count > 0)
@@ -143,7 +142,7 @@ namespace ReSharperMcp.Tools
             var executed = false;
             var kept = PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () =>
             {
-                executed = workflow.Execute(pi);
+                executed = workflow.Execute(NullProgressIndicator.Create());
                 return executed && !dryRun && (force || conflicts.Count == 0);
             }, "ReSharperMcp.make_static");
 
@@ -153,13 +152,13 @@ namespace ReSharperMcp.Tools
                 return text.Append("dry run: nothing changed.").ToString();
             if (!kept)
                 return text.Append("not made static: resolve the conflicts first, or pass force: true.").ToString();
-            if (!workflow.PostExecute(pi))
+            if (!workflow.PostExecute(NullProgressIndicator.Create()))
                 return text.Append("not made static: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not made static: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 
-            workflow.SuccessfulFinish(pi);
+            workflow.SuccessfulFinish(NullProgressIndicator.Create());
             return text.Append("made static.").ToString();
         }
     }

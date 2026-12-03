@@ -100,7 +100,6 @@ namespace ReSharperMcp.Tools
 
             using var context = CompilationContexts.For(sourceFile);
             using var lifetime = new LifetimeDefinition();
-            var pi = NullProgressIndicator.Create();
             CSharpExtractMethodWorkflowBase workflow;
             string what;
             if (StatementUtil.GetStatementsRange(_solution, documentRange) is { } statements)
@@ -122,8 +121,8 @@ namespace ReSharperMcp.Tools
                 return new { error = $"Extract Method is not available for the {what} at {where}." };
             if (!workflow.IsValid())
                 return new { error = $"ReSharper cannot extract the {what} at {where}: control leaves the selection to more than one place, or enters it other than at the start." };
-            for (var page = workflow.FirstPendingRefactoringPage; page != null; page = page.Commit(pi))
-                if (!page.Initialize(pi))
+            for (var page = workflow.FirstPendingRefactoringPage; page != null; page = page.Commit(NullProgressIndicator.Create()))
+                if (!page.Initialize(NullProgressIndicator.Create()))
                     return new { error = $"Extract Method stopped at '{page.Title}'." };
             if (!string.IsNullOrEmpty(name))
                 workflow.Model.MethodName = name;
@@ -131,8 +130,8 @@ namespace ReSharperMcp.Tools
             var text = new StringBuilder().Append("extract method from the ").Append(what).Append(" at ").AppendLine(where);
             foreach (var previewLine in (workflow.Model.GetPreviewElement() ?? "").Trim().Split('\n'))
                 text.Append("  ").AppendLine(previewLine.TrimEnd());
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.extract_method", pi);
-            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(pi, false), _solution);
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.extract_method", NullProgressIndicator.Create());
+            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(NullProgressIndicator.Create(), false), _solution);
             if (conflicts == null)
                 return text.Append("not extracted: ReSharper could not check for conflicts.").ToString();
 
@@ -141,7 +140,7 @@ namespace ReSharperMcp.Tools
             string created = null;
             var kept = PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () =>
             {
-                executed = workflow.Execute(pi);
+                executed = workflow.Execute(NullProgressIndicator.Create());
                 if ((workflow as IExtractMethodWorkflowWithResults)?.Result?.ResultDeclarationPointer?.GetDeclaration()?.DeclaredElement is IMethod method)
                 {
                     var (file, line) = PsiHelpers.Declaration(method);
@@ -166,13 +165,13 @@ namespace ReSharperMcp.Tools
                 return text.Append("dry run: nothing changed.").ToString();
             if (!kept)
                 return text.Append("not extracted: resolve the conflicts first, or pass force: true.").ToString();
-            if (!workflow.PostExecute(pi))
+            if (!workflow.PostExecute(NullProgressIndicator.Create()))
                 return text.Append("not extracted: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not extracted: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 
-            workflow.SuccessfulFinish(pi);
+            workflow.SuccessfulFinish(NullProgressIndicator.Create());
             return text.Append("extracted").Append(created != null ? $": {created}" : ".").ToString();
         }
 

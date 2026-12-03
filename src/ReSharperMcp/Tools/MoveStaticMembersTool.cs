@@ -105,7 +105,6 @@ namespace ReSharperMcp.Tools
 
             using var context = CompilationContexts.For(members[0]);
             using var lifetime = new LifetimeDefinition();
-            var pi = NullProgressIndicator.Create();
             var dataContext = HeadlessContext.Create(_solution, _components, members[0], lifetime.Lifetime);
 
             // The data model takes the members and the target from the provider when the workflow initializes, and no page is shown.
@@ -121,8 +120,8 @@ namespace ReSharperMcp.Tools
             var text = new StringBuilder().Append("move to ").Append(target.GetClrName().FullName).Append(Where(target)).AppendLine();
             foreach (var member in members)
                 text.Append("  ").Append(source.GetClrName().FullName).Append('.').Append(member.ShortName).AppendLine(Where(member));
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.move_static_members", pi);
-            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(pi, false), _solution);
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.move_static_members", NullProgressIndicator.Create());
+            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(NullProgressIndicator.Create(), false), _solution);
             if (conflicts == null)
                 return text.Append("not moved: ReSharper could not check for conflicts.").ToString();
             if (conflicts.Count > 0)
@@ -138,15 +137,15 @@ namespace ReSharperMcp.Tools
                 return text.Append("not moved: resolve the conflicts first, or pass force: true.").ToString();
 
             // As ReSharper's executer does: the PSI changes roll back when Execute fails or throws.
-            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.move_static_members"))
+            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(NullProgressIndicator.Create()), "ReSharperMcp.move_static_members"))
                 return text.Append("not moved: ReSharper did not complete the refactoring.").ToString();
-            if (!workflow.PostExecute(pi))
+            if (!workflow.PostExecute(NullProgressIndicator.Create()))
                 return text.Append("not moved: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not moved: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 
-            workflow.SuccessfulFinish(pi);
+            workflow.SuccessfulFinish(NullProgressIndicator.Create());
             return text.Append("moved.").ToString();
         }
 

@@ -102,8 +102,7 @@ namespace ReSharperMcp.Tools
             display = PsiHelpers.MemberName(element);
 
             using var context = CompilationContexts.For(element);
-            var pi = NullProgressIndicator.Create();
-            var model = ClrChangeSignatureModel.CreateModel(owner, pi);
+            var model = ClrChangeSignatureModel.CreateModel(owner, NullProgressIndicator.Create());
             if (model == null || !model.CanChangeSignature())
                 return new { error = $"The signature of '{display}' cannot be changed." };
 
@@ -131,9 +130,9 @@ namespace ReSharperMcp.Tools
                 .Append("change signature of ").Append(display).Append("  ").Append(SolutionRoot.Of(_solution).Relative(file)).Append(':').Append(line).AppendLine()
                 .Append("new signature: ").AppendLine(Regex.Replace(model.GetPreview(), @"\s*\n\s*", " ").Replace("( ", "(").Replace(" )", ")"));
 
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.change_signature", pi);
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.change_signature", NullProgressIndicator.Create());
             var refactoring = new ChangeSignatureRefactoring(model);
-            var conflicts = RefactoringConflicts.Lines(refactoring.GetConflictSearcher()?.SearchConflicts(pi, false), _solution);
+            var conflicts = RefactoringConflicts.Lines(refactoring.GetConflictSearcher()?.SearchConflicts(NullProgressIndicator.Create(), false), _solution);
             if (conflicts == null)
                 return text.Append("not changed: ReSharper could not check for conflicts.").ToString();
             conflicts.AddRange(RemovedButUsed(owner, model));
@@ -152,11 +151,11 @@ namespace ReSharperMcp.Tools
             // The PSI changes roll back when Execute throws, as in ReSharper's refactoring executer.
             if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () =>
                 {
-                    refactoring.Execute(pi);
+                    refactoring.Execute(NullProgressIndicator.Create());
                     return true;
                 }, "ReSharperMcp.change_signature"))
                 return text.Append("not changed: ReSharper did not complete the refactoring.").ToString();
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not changed: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 

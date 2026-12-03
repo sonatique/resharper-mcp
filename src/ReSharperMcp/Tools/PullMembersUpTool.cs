@@ -109,7 +109,6 @@ namespace ReSharperMcp.Tools
 
             using var context = CompilationContexts.For(members[0]);
             using var lifetime = new LifetimeDefinition();
-            var pi = NullProgressIndicator.Create();
             var dataContext = HeadlessContext.Create(_solution, _components, members[0], lifetime.Lifetime);
             var workflow = new PullUp(_solution) { WorkflowExecuterLifetime = lifetime.Lifetime };
             if (!workflow.IsAvailable(dataContext) || !workflow.Initialize(dataContext))
@@ -143,8 +142,8 @@ namespace ReSharperMcp.Tools
                 info.UpdateType();
             }
 
-            for (var pending = workflow.FirstPendingRefactoringPage; pending != null; pending = pending.Commit(pi))
-                if (!pending.Initialize(pi))
+            for (var pending = workflow.FirstPendingRefactoringPage; pending != null; pending = pending.Commit(NullProgressIndicator.Create()))
+                if (!pending.Initialize(NullProgressIndicator.Create()))
                     return new { error = "Pull Members Up stopped before the change." };
             if (!workflow.Validate())
                 return new { error = $"ReSharper refuses to pull these members up to '{target.GetClrName().FullName}'." };
@@ -153,8 +152,8 @@ namespace ReSharperMcp.Tools
             foreach (var info in infos.Where(info => info.Included))
                 text.Append("  ").Append(source.GetClrName().FullName).Append('.').Append(info.DeclaredElement.ShortName)
                     .Append(Where(info.DeclaredElement)).AppendLine(info.MakeAbstract ? "  (abstract in the target)" : "");
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.pull_members_up", pi);
-            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(pi, false), _solution);
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.pull_members_up", NullProgressIndicator.Create());
+            var conflicts = RefactoringConflicts.Lines(workflow.ConflictSearcher?.SearchConflicts(NullProgressIndicator.Create(), false), _solution);
             if (conflicts == null)
                 return text.Append("not pulled up: ReSharper could not check for conflicts.").ToString();
             if (conflicts.Count > 0)
@@ -169,15 +168,15 @@ namespace ReSharperMcp.Tools
             if (conflicts.Count > 0 && !force)
                 return text.Append("not pulled up: resolve the conflicts first, or pass force: true.").ToString();
 
-            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(pi), "ReSharperMcp.pull_members_up"))
+            if (!PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () => workflow.Execute(NullProgressIndicator.Create()), "ReSharperMcp.pull_members_up"))
                 return text.Append("not pulled up: ReSharper did not complete the refactoring.").ToString();
-            if (!workflow.PostExecute(pi))
+            if (!workflow.PostExecute(NullProgressIndicator.Create()))
                 return text.Append("not pulled up: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not pulled up: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 
-            workflow.SuccessfulFinish(pi);
+            workflow.SuccessfulFinish(NullProgressIndicator.Create());
             return text.Append("pulled up.").ToString();
         }
 

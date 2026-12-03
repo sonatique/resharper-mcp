@@ -91,7 +91,6 @@ namespace ReSharperMcp.Tools
             }
 
             using var lifetime = new LifetimeDefinition();
-            var pi = NullProgressIndicator.Create();
             var dataContext = HeadlessContext.Create(_solution, _components, elements.Distinct().ToArray(), lifetime.Lifetime);
             var provider = new AdjustNamespacesDataProvider(new List<string>());
             var workflow = new AdjustNamespacesWorkflow(_solution, "ReSharperMcp.AdjustNamespaces") { WorkflowExecuterLifetime = lifetime.Lifetime };
@@ -111,14 +110,14 @@ namespace ReSharperMcp.Tools
             var before = files.ToDictionary(file => file, Namespaces);
             var after = new Dictionary<IProjectFile, string>();
             using var context = CompilationContexts.For(files[0].ToSourceFile());
-            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.adjust_namespaces", pi);
+            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback, "ReSharperMcp.adjust_namespaces", NullProgressIndicator.Create());
             var executed = false;
-            if (!workflow.PreExecute(pi))
+            if (!workflow.PreExecute(NullProgressIndicator.Create()))
                 return "not changed: ReSharper stopped before the change.";
             // The conflicts come with the change itself: it is rolled back unless it may stay.
             var kept = PsiHelpers.ExecuteConditionally(_solution.GetPsiServices(), () =>
             {
-                executed = workflow.Execute(pi);
+                executed = workflow.Execute(NullProgressIndicator.Create());
                 foreach (var file in files)
                     after[file] = Namespaces(file);
                 return executed && !dryRun && (force || provider.Conflicts.Count == 0);
@@ -142,13 +141,13 @@ namespace ReSharperMcp.Tools
                 return text.Append("dry run: nothing changed.").ToString();
             if (!kept)
                 return text.Append("not changed: resolve the conflicts first, or pass force: true.").ToString();
-            if (!workflow.PostExecute(pi))
+            if (!workflow.PostExecute(NullProgressIndicator.Create()))
                 return text.Append("not changed: ReSharper stopped after the change, which was rolled back.").ToString();
-            var committed = PsiHelpers.Committed(transaction.Commit(pi));
+            var committed = PsiHelpers.Committed(transaction.Commit(NullProgressIndicator.Create()));
             if (!committed.Successful)
                 return text.Append($"not changed: the change could not be committed. {committed.EnsureWritableMessage}").ToString();
 
-            workflow.SuccessfulFinish(pi);
+            workflow.SuccessfulFinish(NullProgressIndicator.Create());
             return text.Append("changed.").ToString();
         }
 
