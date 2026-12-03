@@ -97,7 +97,7 @@ result names each. A file rewritten with the text it had before the edit is not 
 Studio before the edit. A commit soon after Visual Studio saved a file the change touches can be refused while Visual
 Studio reloads it (`EnsureWritableResult.CHANGES_DETECTED`, nothing written): tools commit through `PsiHelpers.Committed`,
 which throws `CommitRefused`, and `McpServerComponent` runs the call once more after 2 s. `dryRun` counts only for tools whose schema declares it. Only `rename_symbol`, `safe_delete`,
-`change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`, `adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol`, `pull_members_up` and `fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` checks the saving.
+`change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`, `adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol`, `pull_members_up`, `push_members_down` and `fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` checks the saving.
 
 ## Tools
 
@@ -143,6 +143,7 @@ Mutation-capable tools (main-thread execution, with dispatch controlled by the m
 | `extract_method` | `IMcpSelfTransactingWriteTool` | `CSharpExtractMethodFromStatementsWorkflow` or `...FromExpressionWorkflow`, subclassed: `IsAvailable` takes the selection instead of the editor's, and `ShowOccurrences` (the method / property / local function popup, behind `SelectOccurrenceBehaviour` in 2026.2) picks the method; the pages are committed with their defaults; the dialog's name check is replaced by a same-signature check on the change itself, in a PSI transaction that rolls back for a dry run or a refusal |
 | `inline_symbol` | `IMcpSelfTransactingWriteTool` | `InlineMethodWorkflow` (methods, properties) with an `InlineMethodDataProvider` (no page: all usages, declaration removed), `InlineFieldWorkflow`, or `InlineVarWorkflow` subclassed: its `Initialize` refuses without a text control, which it uses only for tooltips, so the override runs the private `Analyse` through a delegate bound by reflection; the change runs in a PSI transaction that rolls back for a dry run or a refusal |
 | `pull_members_up` | `IMcpSelfTransactingWriteTool` | `PullUpWorkflow`, subclassed only to set a `MoveMembersDataProvider`, which makes it skip its page; the model then gets the page's choices: `BaseType` and `SetTargetElementInfo` for the target, each member's `Included` and `MakeAbstract` (always for an interface target, as the page does), then `UpdateType`; conflicts from the workflow's own search |
+| `push_members_down` | `IMcpSelfTransactingWriteTool` | `PushDownWorkflow`, subclassed to set a `MoveMembersDataProvider`, which makes it skip its page, and to build its `PushDownDataModel` as `Initialize` does, without the message boxes it shows for a type with no members or no inheritors; the model then gets the page's choices: each inheritor's and member's `Included`, each member's `MakeAbstract`, then `UpdateType`; conflicts from the workflow's own search |
 | `introduce_symbol` | `IMcpSelfTransactingWriteTool` | `IntroduceVariableWorkflow`, `IntroduceFieldWorkflow` (fields, constants) or `IntroduceParameterWorkflow`, subclassed: `ShowOccurrences` takes the selected expression or all of them. Their availability checks need a text control, so the data context holds an `AnonymousTextControl` on an unbound `TransportTextControl` with the expression selected. Field: an `IntroFieldData` with the dialog's defaults (private, static where the options require it, the first place the options allow), which the C# code reads instead of the view model. Parameter: an `IIntroduceParameterDataProvider` (no page). Variable: the name is set as text in the name hotspot's ranges, and no `SuccessfulFinish`, which starts the hotspots in the editor; the change runs in a PSI transaction that rolls back for a dry run or a refusal |
 
 > `complete_at` is logically read-only but implements `IMcpSelfTransactingWriteTool` solely to obtain main-thread dispatch (the completion engine asserts the R# main thread); it performs no writes.
@@ -412,6 +413,7 @@ src/ReSharperMcp/
     InlineSymbolTool.cs                # inline_symbol: ReSharper's Inline on a method, property, field or local variable, headless
     IntroduceSymbolTool.cs             # introduce_symbol: ReSharper's Introduce Variable, Field and Parameter on an expression, headless
     PullMembersUpTool.cs               # pull_members_up: ReSharper's Pull Members Up to a base class or interface, headless
+    PushMembersDownTool.cs             # push_members_down: ReSharper's Push Members Down to the inheritors of a type, headless
     RefactoringConflicts.cs            # Conflicts as 'severity: description  path:line' lines
   HeadlessContext.cs                   # The data context the editor would give with the caret on a symbol or an expression selected
 ```

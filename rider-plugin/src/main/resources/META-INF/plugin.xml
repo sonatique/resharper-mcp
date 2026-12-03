@@ -49,6 +49,7 @@
       <li><b>inline_symbol</b>: Inline: a method, property, field or local variable replaced at every usage by its body or value (write)</li>
       <li><b>introduce_symbol</b>: Introduce Variable, Field and Parameter: an expression replaced by a new local variable, field, constant or parameter (write)</li>
       <li><b>pull_members_up</b>: Pull Members Up: members moved to a base class or interface, or declared abstract there (write)</li>
+      <li><b>push_members_down</b>: Push Members Down: members moved to the types inheriting their type (write)</li>
     </ul>
 
     <p>Supports C#, F#, VB, and any language with a ReSharper PSI implementation.</p>
