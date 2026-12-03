@@ -52,6 +52,7 @@
       <li><b>push_members_down</b>: Push Members Down: members moved to the types inheriting their type (write)</li>
       <li><b>extract_interface</b>: Extract Interface: a new interface with members of a type, which implements it (write)</li>
       <li><b>extract_superclass</b>: Extract Superclass: a new base class with members of a class, which inherits it (write)</li>
+      <li><b>encapsulate_field</b>: Encapsulate Field: a property for a field, which its usages then use (write)</li>
     </ul>
 
     <p>Supports C#, F#, VB, and any language with a ReSharper PSI implementation.</p>

@@ -53,6 +53,7 @@ Write tools (modify source — require a write lock):
 | `push_members_down` | ReSharper's Push Members Down: members of one type move to its direct inheritors declared in source, all or those in `targetTypes` (from an interface, only inheriting interfaces); with `makeAbstract`, the type keeps abstract declarations that the copies override; refuses on conflicts (`force` overrides), such as a usage through the type that loses the member; `dryRun` lists the conflicts |
 | `extract_interface` | ReSharper's Extract Interface: a new interface declares the `members` chosen (by default the public instance members the type declares), and the type implements it; in a new file named after it, or with `sameFile` in the type's file; refuses on conflicts (`force` overrides), such as a type of that name in the namespace; `dryRun` lists the conflicts |
 | `extract_superclass` | ReSharper's Extract Superclass: a new class between a class and its base type gets the `members` chosen (none by default), and the class inherits it; members in `abstractMembers` stay and get abstract declarations in the new class; in a new file named after it, or with `sameFile` in the class's file; refuses on conflicts (`force` overrides), such as a moved member that uses one left behind; `dryRun` lists the conflicts |
+| `encapsulate_field` | ReSharper's Encapsulate Field: a property wraps a field and its usages use it; the one property that already returns the field, if there is one, is used instead; `propertyName` defaults to ReSharper's suggestion, `autoProperty` replaces the field with an auto-property; refuses on conflicts (`force` overrides); `dryRun` lists the conflicts |
 | `introduce_symbol` | ReSharper's Introduce Variable, Field and Parameter on an expression selected by line and columns: a local variable, field, constant or parameter takes its value, and the expression, or every equal one with `allOccurrences`, becomes its name; a parameter is passed by every call; refuses on conflicts (`force` overrides), such as a parameter name already in use; `dryRun` changes nothing |
 
 ### Symbol resolution
@@ -116,8 +117,8 @@ The script builds the plugin and copies it to your local Rider plugin directory.
 ### ReSharper in Visual Studio
 
 Requires ReSharper 2026.2 in Visual Studio 2026. Visual Studio gets the read-only tools above (without `complete_at`)
-and sixteen edit tools, `rename_symbol`, `safe_delete`, `change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`,
-`adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol`, `pull_members_up`, `push_members_down`, `extract_interface`, `extract_superclass` and `fix_usings`, which save the files they change. A file that already had unsaved edits in Visual Studio is changed but not saved, and the result names it.
+and seventeen edit tools, `rename_symbol`, `safe_delete`, `change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`,
+`adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol`, `pull_members_up`, `push_members_down`, `extract_interface`, `extract_superclass`, `encapsulate_field` and `fix_usings`, which save the files they change. A file that already had unsaved edits in Visual Studio is changed but not saved, and the result names it.
 
 #### Set up with an agent
 
