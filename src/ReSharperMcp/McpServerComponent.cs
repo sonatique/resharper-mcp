@@ -106,6 +106,7 @@ namespace ReSharperMcp
             RegisterTool(new MoveStaticMembersTool(solution, components), shellLocks, solution, tools, handlers);
             RegisterTool(new ExtractMethodTool(solution, components), shellLocks, solution, tools, handlers);
             RegisterTool(new InlineSymbolTool(solution, components), shellLocks, solution, tools, handlers);
+            RegisterTool(new IntroduceSymbolTool(solution, components), shellLocks, solution, tools, handlers);
             RegisterTool(new GetDiagnosticsTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new InspectCodeTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new ListQuickFixesTool(solution), shellLocks, solution, tools, handlers);
@@ -136,7 +137,8 @@ namespace ReSharperMcp
             // Visual Studio gets the read-only tools and the edit tools tested there, which save what they change.
             if (Host.IsVisualStudio && tool is IMcpWriteTool or IMcpEditTool
                 && tool is not (RenameSymbolTool or FixUsingsTool or SafeDeleteTool or ChangeSignatureTool or MoveToNamespaceTool
-                    or MoveToFolderTool or MoveToFileTool or AdjustNamespacesTool or MoveStaticMembersTool or ExtractMethodTool or InlineSymbolTool))
+                    or MoveToFolderTool or MoveToFileTool or AdjustNamespacesTool or MoveStaticMembersTool or ExtractMethodTool or InlineSymbolTool
+                    or IntroduceSymbolTool))
                 return;
 
             tools.Add(new ToolDefinition

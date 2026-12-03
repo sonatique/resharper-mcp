@@ -11,6 +11,10 @@ using JetBrains.ReSharper.Feature.Services.Refactorings;
 using JetBrains.ReSharper.Psi;
 using JetBrains.ReSharper.Psi.DataContext;
 using JetBrains.ReSharper.Psi.Tree;
+using JetBrains.TextControl;
+using JetBrains.TextControl.DataContext;
+using JetBrains.TextControl.Transport;
+using JetBrains.Util.Logging;
 
 namespace ReSharperMcp
 {
@@ -49,6 +53,26 @@ namespace ReSharperMcp
                     rules.AddRule("ReSharperMcp", PsiDataConstants.SELECTED_TREE_NODES, (IEnumerable<ITreeNode>)new ITreeNode[] { token });
             }
 
+            return solution.GetComponent<DataContexts>().CreateWithoutDataRules(lifetime, rules);
+        }
+
+        /// <summary>
+        /// The data context of an editor with a node selected, for the features that act on a selection. The editor is a
+        /// text control no window shows.
+        /// </summary>
+        public static IDataContext Create(ISolution solution, IComponentContainer components, ITreeNode selected, Lifetime lifetime)
+        {
+            var range = selected.GetDocumentRange();
+            ITextControl textControl = new AnonymousTextControl(lifetime, default, range.Document, new TransportTextControl(), Logger.GetLogger(typeof(HeadlessContext)));
+            textControl.Selection.SetRange(range);
+            var rules = DataRules
+                .AddRule("ReSharperMcp", ProjectModelDataConstants.SOLUTION, solution)
+                .AddRule("ReSharperMcp", ApplicationDataConstants.ComponentContainerForFactoring, new ComponentContainerForFactoring(components))
+                .AddRule("ReSharperMcp", TextControlDataConstants.TEXT_CONTROL, textControl)
+                .AddRule("ReSharperMcp", DocumentModelDataConstants.DOCUMENT, range.Document)
+                .AddRule("ReSharperMcp", PsiDataConstants.SELECTED_EXPRESSION, selected);
+            if (selected.GetSourceFile()?.ToProjectFile() is { } projectFile)
+                rules.AddRule("ReSharperMcp", ProjectModelDataConstants.PROJECT_MODEL_ELEMENT, (IProjectModelElement)projectFile);
             return solution.GetComponent<DataContexts>().CreateWithoutDataRules(lifetime, rules);
         }
 

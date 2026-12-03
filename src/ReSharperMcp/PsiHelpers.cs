@@ -766,6 +766,39 @@ namespace ReSharperMcp
             return token.IsWhitespaceToken() ? token.GetNextToken() ?? token : token;
         }
 
+        /// <summary>The selected text range, without the blanks around it.</summary>
+        public static TextRange SelectedRange(IDocument document, int startLine, int startColumn, int endLine, int endColumn)
+        {
+            var firstLineStart = document.GetLineStartOffset((Int32<DocLine>)(startLine - 1));
+            var firstLineEnd = document.GetLineEndOffsetNoLineBreak((Int32<DocLine>)(startLine - 1));
+            var lastLineStart = document.GetLineStartOffset((Int32<DocLine>)(endLine - 1));
+            var lastLineEnd = document.GetLineEndOffsetNoLineBreak((Int32<DocLine>)(endLine - 1));
+            var start = startColumn > 0 ? Math.Min(firstLineStart + startColumn - 1, firstLineEnd) : firstLineStart;
+            var end = endColumn > 0 ? Math.Min(lastLineStart + endColumn, lastLineEnd) : lastLineEnd;
+            var text = document.GetText(new TextRange(start, Math.Max(start, end)));
+            var leading = text.Length - text.TrimStart().Length;
+            var trimmed = text.Trim().Length;
+            return new TextRange(start + leading, start + leading + trimmed);
+        }
+
+        /// <summary>The expression that covers exactly the selection.</summary>
+        public static IExpression ExpressionAt(IFile file, DocumentRange selection)
+        {
+            var range = file.Translate(selection);
+            if (!range.IsValid())
+                return null;
+            for (var node = file.FindNodeAt(range); node != null; node = node.Parent)
+            {
+                var nodeRange = node.GetTreeTextRange();
+                if (nodeRange != range)
+                    return null;
+                if (node is IExpression expression)
+                    return expression;
+            }
+
+            return null;
+        }
+
         public static IDeclaredElement GetDeclaredElement(ITreeNode node)
         {
             var originalOffset = node.GetTreeStartOffset();

@@ -47,6 +47,7 @@
       <li><b>move_static_members</b>: Move Static Members: static members moved to another type, usages following (write)</li>
       <li><b>extract_method</b>: Extract Method: C# statements or an expression turned into a new method and a call (write)</li>
       <li><b>inline_symbol</b>: Inline: a method, property, field or local variable replaced at every usage by its body or value (write)</li>
+      <li><b>introduce_symbol</b>: Introduce Variable, Field and Parameter: an expression replaced by a new local variable, field, constant or parameter (write)</li>
     </ul>
 
     <p>Supports C#, F#, VB, and any language with a ReSharper PSI implementation.</p>

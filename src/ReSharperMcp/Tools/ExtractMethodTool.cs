@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -21,7 +20,6 @@ using JetBrains.ReSharper.Refactorings.CSharp.ExtractMethod2.Common;
 using JetBrains.ReSharper.Refactorings.CSharp.ExtractMethod2.FromExpression;
 using JetBrains.ReSharper.Refactorings.CSharp.ExtractMethod2.FromStatements;
 using JetBrains.Util;
-using JetBrains.Util.dataStructures.TypedIntrinsics;
 using Newtonsoft.Json.Linq;
 
 namespace ReSharperMcp.Tools
@@ -93,7 +91,7 @@ namespace ReSharperMcp.Tools
             if (!string.IsNullOrEmpty(name) && (name.Contains('.') || !NamingUtil.IsValidQualifiedName(name, CSharpLanguage.Instance, CLRDeclaredElementType.METHOD)))
                 return new { error = $"'{name}' is not a valid method name." };
 
-            var range = Selection(document, startLine, startColumn, endLine, endColumn);
+            var range = PsiHelpers.SelectedRange(document, startLine, startColumn, endLine, endColumn);
             if (range.IsEmpty)
                 return new { error = "The selection holds no code." };
             var documentRange = new DocumentRange(document, range);
@@ -110,7 +108,7 @@ namespace ReSharperMcp.Tools
                 workflow = new FromStatements(_solution, statements) { WorkflowExecuterLifetime = lifetime.Lifetime };
                 what = "statements";
             }
-            else if (Expression(psiFile, documentRange) is { } expression)
+            else if (PsiHelpers.ExpressionAt(psiFile, documentRange) is ICSharpExpression expression)
             {
                 workflow = new FromExpression(_solution, expression) { WorkflowExecuterLifetime = lifetime.Lifetime };
                 what = "expression";
@@ -199,39 +197,6 @@ namespace ReSharperMcp.Tools
                     ? $"'{type.ShortName}' already has a method '{method.ShortName}' with the same parameters"
                     : $"'{type.ShortName}' already has a {other.GetElementType().PresentableName} '{method.ShortName}'";
             return $"error: {reason}" + (file != null ? $"  {SolutionRoot.Of(_solution).Relative(file)}:{line}" : "");
-        }
-
-        /// <summary>The selected text range, without the blanks around it.</summary>
-        private static TextRange Selection(IDocument document, int startLine, int startColumn, int endLine, int endColumn)
-        {
-            var firstLineStart = document.GetLineStartOffset((Int32<DocLine>)(startLine - 1));
-            var firstLineEnd = document.GetLineEndOffsetNoLineBreak((Int32<DocLine>)(startLine - 1));
-            var lastLineStart = document.GetLineStartOffset((Int32<DocLine>)(endLine - 1));
-            var lastLineEnd = document.GetLineEndOffsetNoLineBreak((Int32<DocLine>)(endLine - 1));
-            var start = startColumn > 0 ? Math.Min(firstLineStart + startColumn - 1, firstLineEnd) : firstLineStart;
-            var end = endColumn > 0 ? Math.Min(lastLineStart + endColumn, lastLineEnd) : lastLineEnd;
-            var text = document.GetText(new TextRange(start, Math.Max(start, end)));
-            var leading = text.Length - text.TrimStart().Length;
-            var trimmed = text.Trim().Length;
-            return new TextRange(start + leading, start + leading + trimmed);
-        }
-
-        /// <summary>The expression that covers exactly the selection.</summary>
-        private static ICSharpExpression Expression(ICSharpFile file, DocumentRange selection)
-        {
-            var range = file.Translate(selection);
-            if (!range.IsValid())
-                return null;
-            for (var node = file.FindNodeAt(range); node != null; node = node.Parent)
-            {
-                var nodeRange = node.GetTreeTextRange();
-                if (nodeRange != range)
-                    return null;
-                if (node is ICSharpExpression expression)
-                    return expression;
-            }
-
-            return null;
         }
 
         /// <summary>The method among the kinds the editor would offer in a popup (method, property, local function).</summary>
