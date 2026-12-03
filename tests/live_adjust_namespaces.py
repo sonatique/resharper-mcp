@@ -64,7 +64,7 @@ def main():
         before = call('inspect_code', minSeverity='error', wait=60)
         for _ in range(24):
             dry = call('adjust_namespaces', scope=[str(sub)], dryRun=True)
-            if 'Part.cs' in dry:
+            if 'Part.cs' in dry and 'index still building' not in dry:
                 break
             time.sleep(5)
         after_dry = texts()
