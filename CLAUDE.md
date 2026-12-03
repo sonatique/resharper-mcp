@@ -254,6 +254,8 @@ type.GetPresentableName(lang);
 ```csharp
 if (typeElement is IModifiersOwner m) result["isAbstract"] = m.IsAbstract;
 ```
+These are the metadata flags: `IsStatic` is true for every type, an interface is abstract, and a static class is
+abstract and sealed.
 
 ### Namespace access
 `GetContainingNamespace()` is on `ITypeElement`, not `IClrDeclaredElement`. For non-type elements, go via `GetContainingType().GetContainingNamespace()`.

@@ -903,8 +903,13 @@ namespace ReSharperMcp
             var lang = element.PresentationLanguage ?? CSharpLanguage.Instance;
             var sb = new StringBuilder();
 
-            // Modifiers
-            if (element is IModifiersOwner mod)
+            // Modifiers. Types carry their metadata flags: every type is static, and a static class is abstract and sealed.
+            if (element is ITypeElement)
+            {
+                if (element is IClass && element is IModifiersOwner { IsAbstract: true } type)
+                    sb.Append(type.IsSealed ? "static " : "abstract ");
+            }
+            else if (element is IModifiersOwner mod)
             {
                 if (mod.IsStatic) sb.Append("static ");
                 if (mod.IsAbstract) sb.Append("abstract ");
