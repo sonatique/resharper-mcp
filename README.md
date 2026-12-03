@@ -49,6 +49,7 @@ Write tools (modify source — require a write lock):
 | `move_static_members` | ReSharper's Move Static Members: static methods, properties, fields and events of one type move to an existing class or struct, and every usage goes through it; refuses on conflicts (`force` overrides); `dryRun` lists the conflicts |
 | `extract_method` | ReSharper's Extract Method on C# statements (by lines) or one expression (by columns): a new method in the same type takes the variables the code reads as parameters, and the selection becomes a call; refuses on conflicts (`force` overrides), such as a method of the same name and parameters; `dryRun` shows the new method |
 | `inline_symbol` | ReSharper's Inline on a method, property, field or local variable: every usage gets the body or the value, and the declaration is removed; refuses on conflicts (`force` overrides), such as a private member the call site cannot reach; `dryRun` changes nothing |
+| `pull_members_up` | ReSharper's Pull Members Up: members of one type move to a base class or interface declared in source; to an interface, or with `makeAbstract`, the target gets abstract declarations and the members stay as their implementations; refuses on conflicts (`force` overrides), such as a moved member that uses one left behind; `dryRun` lists the conflicts |
 | `introduce_symbol` | ReSharper's Introduce Variable, Field and Parameter on an expression selected by line and columns: a local variable, field, constant or parameter takes its value, and the expression, or every equal one with `allOccurrences`, becomes its name; a parameter is passed by every call; refuses on conflicts (`force` overrides), such as a parameter name already in use; `dryRun` changes nothing |
 
 ### Symbol resolution
@@ -112,8 +113,8 @@ The script builds the plugin and copies it to your local Rider plugin directory.
 ### ReSharper in Visual Studio
 
 Requires ReSharper 2026.2 in Visual Studio 2026. Visual Studio gets the read-only tools above (without `complete_at`)
-and twelve edit tools, `rename_symbol`, `safe_delete`, `change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`,
-`adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol` and `fix_usings`, which save the files they change. A file that already had unsaved edits in Visual Studio is changed but not saved, and the result names it.
+and thirteen edit tools, `rename_symbol`, `safe_delete`, `change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`,
+`adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol`, `pull_members_up` and `fix_usings`, which save the files they change. A file that already had unsaved edits in Visual Studio is changed but not saved, and the result names it.
 
 #### Set up with an agent
 
