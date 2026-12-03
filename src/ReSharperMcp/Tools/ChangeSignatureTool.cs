@@ -86,6 +86,7 @@ namespace ReSharperMcp.Tools
             // As ReSharper's workflow does: an override or implementation changes from the member it overrides.
             if (element is IOverridableMember overridable)
             {
+                using var overridden = CompilationContexts.For(element);
                 var roots = OverridableMemberExtensions.GetRootSuperMembers(overridable, true);
                 if (roots.Count > 1)
                     return new

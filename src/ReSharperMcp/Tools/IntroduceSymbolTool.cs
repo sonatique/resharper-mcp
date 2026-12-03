@@ -101,6 +101,7 @@ namespace ReSharperMcp.Tools
             if (!resolved.IsFound)
                 return new { error = resolved.Error };
             var sourceFile = resolved.SourceFile;
+            using var context = CompilationContexts.For(sourceFile);
             var psiFile = PsiHelpers.GetPsiFile(sourceFile);
             if (psiFile == null)
                 return new { error = $"ReSharper has no code model for {filePath}." };
@@ -122,7 +123,6 @@ namespace ReSharperMcp.Tools
             if (name != null && (name.Contains('.') || !NamingUtil.IsValidQualifiedName(name, expression.Language, elementType)))
                 return new { error = $"'{name}' is not a valid {kind} name." };
 
-            using var context = CompilationContexts.For(sourceFile);
             using var lifetime = new LifetimeDefinition();
             var occurrences = new Occurrences(all);
             DrivenRefactoringWorkflow workflow = kind switch

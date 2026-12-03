@@ -112,6 +112,7 @@ namespace ReSharperMcp.Tools
             }
 
             var sources = items.Select(item => item.ParentFolder).Where(source => source is not null and not IProject).Distinct().ToList();
+            using var context = CompilationContexts.For(items.Select(item => item.ToSourceFile()).FirstOrDefault(file => file != null));
             using var lifetime = new LifetimeDefinition();
             var dataContext = HeadlessContext.Create(_solution, _components, items.Cast<IProjectModelElement>().ToArray(), lifetime.Lifetime);
             var workflow = new MoveToFolderWorkflow(_solution, "ReSharperMcp.MoveToFolder") { WorkflowExecuterLifetime = lifetime.Lifetime };

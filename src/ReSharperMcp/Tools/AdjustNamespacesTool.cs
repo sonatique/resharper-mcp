@@ -95,8 +95,10 @@ namespace ReSharperMcp.Tools
             var provider = new AdjustNamespacesDataProvider(new List<string>());
             var workflow = new AdjustNamespacesWorkflow(_solution, "ReSharperMcp.AdjustNamespaces") { WorkflowExecuterLifetime = lifetime.Lifetime };
             workflow.SetDataProvider(provider);
-            if (!workflow.IsAvailable(dataContext) || !workflow.Initialize(dataContext))
-                return new { error = "Adjust Namespaces is not available for this scope." };
+            // The scope has no one file to take the context from; ReSharper runs every action in this one.
+            using (CompilationContextCookie.GetExplicitUniversalContextIfNotSet())
+                if (!workflow.IsAvailable(dataContext) || !workflow.Initialize(dataContext))
+                    return new { error = "Adjust Namespaces is not available for this scope." };
 
             var files = workflow.Model.ProjectFilesWithProblems
                 .Where(info => info.Included)

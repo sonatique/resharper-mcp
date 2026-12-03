@@ -232,6 +232,7 @@ namespace ReSharperMcp.Tools
         /// </summary>
         internal static string UnloadedProject(IPsiSourceFile sourceFile)
         {
+            using var context = CompilationContexts.For(sourceFile);
             var module = sourceFile.PsiModule;
             var objectType = module.GetPredefinedType().Object.GetTypeElement();
             var listType = TypeElementUtil.GetTypeElementByClrName(new ClrTypeName("System.Collections.Generic.List`1"), module);
