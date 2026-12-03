@@ -44,8 +44,13 @@ def main():
     namespace, short = args.type.rsplit('.', 1)
     target = f'{namespace}.Moved'
     clash_file = pathlib.Path(args.dir, args.user).parent / 'ClashForMoveTest.cs'
+    # The IDE may still be indexing what an earlier test changed.
+    for _ in range(24):
+        dry = call('move_to_namespace', symbolName=args.type, namespace=target, dryRun=True)
+        if 'move of' in dry:
+            break
+        time.sleep(5)
     before = call('inspect_code', minSeverity='error', wait=60)
-    dry = call('move_to_namespace', symbolName=args.type, namespace=target, dryRun=True)
     invalid = call('move_to_namespace', symbolName=args.type, namespace='Not..Valid')
     same = call('move_to_namespace', symbolName=args.type, namespace=namespace)
 
