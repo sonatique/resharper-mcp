@@ -45,6 +45,7 @@
       <li><b>move_to_file</b>: Move to Another File: a type to its own file in the same folder (write)</li>
       <li><b>adjust_namespaces</b>: Adjust Namespaces: namespace declarations made to match their folders (write)</li>
       <li><b>move_static_members</b>: Move Static Members: static members moved to another type, usages following (write)</li>
+      <li><b>extract_method</b>: Extract Method: C# statements or an expression turned into a new method and a call (write)</li>
     </ul>
 
     <p>Supports C#, F#, VB, and any language with a ReSharper PSI implementation.</p>

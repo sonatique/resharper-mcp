@@ -47,6 +47,7 @@ Write tools (modify source — require a write lock):
 | `move_to_file` | ReSharper's Move to Another File: a type declaration moves to a new file in the same folder (named after the type by default) with the namespace and using directives it needs; a type alone in its file gets the file renamed; refuses a file name the folder already has |
 | `adjust_namespaces` | ReSharper's Adjust Namespaces: in projects, folders or files, namespace declarations change to match their folders and files using the types get the using directives they need; refuses on conflicts (`force` overrides); `dryRun` lists the changes |
 | `move_static_members` | ReSharper's Move Static Members: static methods, properties, fields and events of one type move to an existing class or struct, and every usage goes through it; refuses on conflicts (`force` overrides); `dryRun` lists the conflicts |
+| `extract_method` | ReSharper's Extract Method on C# statements (by lines) or one expression (by columns): a new method in the same type takes the variables the code reads as parameters, and the selection becomes a call; refuses on conflicts (`force` overrides), such as a method of the same name and parameters; `dryRun` shows the new method |
 
 ### Symbol resolution
 
@@ -109,8 +110,8 @@ The script builds the plugin and copies it to your local Rider plugin directory.
 ### ReSharper in Visual Studio
 
 Requires ReSharper 2026.2 in Visual Studio 2026. Visual Studio gets the read-only tools above (without `complete_at`)
-and nine edit tools, `rename_symbol`, `safe_delete`, `change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`,
-`adjust_namespaces`, `move_static_members` and `fix_usings`, which save the files they change. A file that already had unsaved edits in Visual Studio is changed but not saved, and the result names it.
+and ten edit tools, `rename_symbol`, `safe_delete`, `change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`,
+`adjust_namespaces`, `move_static_members`, `extract_method` and `fix_usings`, which save the files they change. A file that already had unsaved edits in Visual Studio is changed but not saved, and the result names it.
 
 #### Set up with an agent
 

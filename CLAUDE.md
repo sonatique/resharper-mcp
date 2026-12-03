@@ -94,7 +94,7 @@ reloading it from disk) gets a single save to clear its unsaved flag: some keep 
 Never saved: documents with the user's own unsaved edits before the call (text different from disk, line endings
 included, or file unreadable), and a document the user edits or another program writes during the save window; the
 result names each. `dryRun` counts only for tools whose schema declares it. Only `rename_symbol`, `safe_delete`,
-`change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`, `adjust_namespaces`, `move_static_members` and `fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` checks the saving.
+`change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`, `adjust_namespaces`, `move_static_members`, `extract_method` and `fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` checks the saving.
 
 ## Tools
 
@@ -137,6 +137,7 @@ Mutation-capable tools (main-thread execution, with dispatch controlled by the m
 | `move_to_file` | `IMcpSelfTransactingWriteTool` | `MoveToFileWorkflow` with a `MoveToFileDataProvider` set before `Initialize` (no page); a type alone in its file gets the file renamed; refuses a file name the folder already has, since the rename deletes a file of that name the project does not list; no `SuccessfulFinish`, which opens the new file in the editor |
 | `adjust_namespaces` | `IMcpSelfTransactingWriteTool` | `AdjustNamespacesWorkflow` on a solution-explorer data context with an `AdjustNamespacesDataProvider` (no page); the conflicts reach the provider during `Execute`, so the change runs in a PSI transaction that rolls back for a dry run or a refusal |
 | `move_static_members` | `IMcpSelfTransactingWriteTool` | `MoveStaticMembersWorkflow` with an `IMoveStaticMembersBatchDataProvider` set before `Initialize` (no page) that picks the members and the target; the target must exist; conflicts from the workflow's own search |
+| `extract_method` | `IMcpSelfTransactingWriteTool` | `CSharpExtractMethodFromStatementsWorkflow` or `...FromExpressionWorkflow`, subclassed: `IsAvailable` takes the selection instead of the editor's, and `ShowOccurrences` (the method / property / local function popup, behind `SelectOccurrenceBehaviour` in 2026.2) picks the method; the pages are committed with their defaults; the dialog's name check is replaced by a same-signature check on the change itself, in a PSI transaction that rolls back for a dry run or a refusal |
 
 > `complete_at` is logically read-only but implements `IMcpSelfTransactingWriteTool` solely to obtain main-thread dispatch (the completion engine asserts the R# main thread); it performs no writes.
 
@@ -387,6 +388,7 @@ src/ReSharperMcp/
     MoveToFileTool.cs                  # move_to_file: ReSharper's Move to Another File workflow, headless
     AdjustNamespacesTool.cs            # adjust_namespaces: ReSharper's Adjust Namespaces workflow, headless
     MoveStaticMembersTool.cs           # move_static_members: ReSharper's Move Static Members workflow, headless
+    ExtractMethodTool.cs               # extract_method: ReSharper's C# Extract Method workflows on a given selection, headless
     RefactoringConflicts.cs            # Conflicts as 'severity: description  path:line' lines
   HeadlessContext.cs                   # The data context the editor would give with the caret on a symbol
 ```
