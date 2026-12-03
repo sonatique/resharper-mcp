@@ -81,6 +81,10 @@ measured). Before every call `McpServerComponent` runs `DiskSync.Run`:
 
 Edit tools are refused while any suspect differs. Read tools get a note instead.
 
+In Visual Studio steps 3 and 4 do not run. Once Visual Studio has been the active window and is no longer, ReSharper
+commits no file system change until it is again, so a new file joins no project meanwhile: for suspects on disk in
+no project, `DiskSync` calls `IFileSystemTracker.CommitChanges` on the main thread.
+
 **Never change a document's text from the backend** (`DocumentBindingUtil.SyncDocumentsWithFiles`, `ChangeDocument`):
 it is an in-memory edit, the document counts as unsaved, and Rider's autosave later writes it over disk. Observed:
 it reverted a file the agent had just restored. `tests/live_disk_sync.py` checks for this.

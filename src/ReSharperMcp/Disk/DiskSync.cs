@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using JetBrains.Application;
+using JetBrains.Application.FileSystemTracker;
 using JetBrains.Application.Threading;
 using JetBrains.Application.Threading.Tasks;
 using JetBrains.DocumentManagers.impl;
@@ -41,7 +42,8 @@ namespace ReSharperMcp.Disk
   ///     never reconciled. A file that still differs is reported as such, and edit tools refuse it.
   ///   </para>
   ///   <para>
-  ///     In Visual Studio there is no Rider frontend and the IDE reloads files itself: only the check and the wait run.
+  ///     In Visual Studio there is no Rider frontend and the IDE reloads files itself: only the check, the commit of
+  ///     new files and the wait run.
   ///   </para>
   /// </remarks>
   public sealed class DiskSync
@@ -94,6 +96,9 @@ namespace ReSharperMcp.Disk
         await Reconcile(lifetime, stale);
 
       var absent = before.Absent.Where(x => IsUnsettled(_absent, x)).ToList();
+      if (absent.Count > 0 && Host.IsVisualStudio)
+        await Commit(lifetime, absent);
+
       var rescan = stale
         .Concat(absent)
         .Concat(absent.Select(Path.GetDirectoryName))
@@ -167,6 +172,29 @@ namespace ReSharperMcp.Disk
       catch (Exception exception) when (exception is not OperationCanceledException)
       {
         Log.Warn(exception, ExceptionOrigin.Algorithmic, "ReSharperMcp could not reconcile changed files with disk");
+      }
+    }
+
+    /// <summary>
+    ///   Commits the changes the file system tracker saw at these paths. Once Visual Studio has been the active window
+    ///   and is no longer, ReSharper commits none until it is again, so a new file joins no project meanwhile.
+    /// </summary>
+    private async Task Commit(Lifetime lifetime, IReadOnlyCollection<string> files)
+    {
+      try
+      {
+        var commit = _locks.Tasks.StartNew(lifetime, Scheduling.MainGuard, () =>
+          _solution.TryGetComponent<IFileSystemTracker>()?.CommitChanges(files
+            .Select(x => VirtualFileSystemPath.Parse(x, InteractionContext.SolutionContext))
+            .ToArray()));
+
+        // The main thread may be held by a dialog; the wait that follows reports what stays out of the project.
+        if (await Task.WhenAny(commit, Task.Delay(RefreshTimeout)) == commit)
+          await commit;
+      }
+      catch (Exception exception) when (exception is not OperationCanceledException)
+      {
+        Log.Warn(exception, ExceptionOrigin.Algorithmic, "ReSharperMcp could not commit new files");
       }
     }
 
