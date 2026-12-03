@@ -389,12 +389,13 @@ namespace ReSharperMcp
         /// A change that fails halfway can leave a file's syntax tree out of step with its document, which the rollback
         /// does not repair, and a later edit of that tree would write wrong text: such trees are dropped, and ReSharper
         /// parses the documents again. After a failure every file the change touched; after a rollback, those whose
-        /// tree no longer has their document's text.
+        /// tree no longer has their document's text, or whose document has changes not parsed yet, as ReSharper asserts
+        /// on reading such a tree.
         /// </summary>
         private static void Reparse(IPsiServices psi, IEnumerable<IPsiSourceFile> files, bool all)
         {
             foreach (var file in files.Where(file => file.IsValid()))
-                if (all || PsiHelpers.GetPsiFile(file)?.GetText() != file.Document.GetText())
+                if (all || !psi.Files.IsCommitted(file) || PsiHelpers.GetPsiFile(file)?.GetText() != file.Document.GetText())
                     psi.Files.InvalidatePsiFilesCache(file);
         }
 

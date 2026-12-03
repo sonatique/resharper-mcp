@@ -209,6 +209,9 @@ cut text from the next member, or threw when that range passed the end of the fi
   the change touched has a tree whose text is not the document's, it throws, and the change rolls back.
 - After a write tool fails or rolls back, `McpServerComponent` drops the trees of the files it touched that are out of
   step (all of them after a failure), so ReSharper parses those documents again.
+- Neither reads the tree of a document with changes not parsed yet (`IPsiFiles.IsCommitted`), as `GetPsiFiles` asserts
+  on it: the first skips that file, the second drops its tree. Nested transactions roll back during ordinary
+  refactorings, so this case is common.
 
 ### Getting PSI files
 `IPsiSourceFile.GetPrimaryPsiFile()` does not exist. For language-agnostic access:

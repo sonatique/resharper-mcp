@@ -725,7 +725,8 @@ namespace ReSharperMcp
         /// <summary>
         /// <c>PsiTransactionCookie.ExecuteConditionally</c>, which also rolls the change back, and throws, when a file it
         /// changed has a syntax tree whose text is not its document's: ReSharper then wrote wrong text into the document
-        /// (observed: Introduce Variable on a query in an expression-bodied member).
+        /// (observed: Introduce Variable on a query in an expression-bodied member). A document with changes not parsed
+        /// yet has no tree to compare, as ReSharper asserts on reading it.
         /// </summary>
         public static bool ExecuteConditionally(IPsiServices psi, Func<bool> action, string commandName)
         {
@@ -738,7 +739,8 @@ namespace ReSharperMcp
             return PsiTransactionCookie.ExecuteConditionally(psi, () =>
             {
                 if (!action()) return false;
-                if (changed.FirstOrDefault(file => file.IsValid() && GetPsiFile(file) is { } tree && tree.GetText() != file.Document.GetText()) is { } wrong)
+                if (changed.FirstOrDefault(file => file.IsValid() && psi.Files.IsCommitted(file) && GetPsiFile(file) is { } tree
+                                                   && tree.GetText() != file.Document.GetText()) is { } wrong)
                     throw new InvalidOperationException($"the change wrote text into {wrong.GetLocation()} that its syntax tree does not have, so it was rolled back");
                 return true;
             }, commandName);
