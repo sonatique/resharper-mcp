@@ -102,7 +102,7 @@ result names each. A file rewritten with the text it had before the edit is not 
 Studio before the edit. A commit soon after Visual Studio saved a file the change touches can be refused while Visual
 Studio reloads it (`EnsureWritableResult.CHANGES_DETECTED`, nothing written): tools commit through `PsiHelpers.Committed`,
 which throws `CommitRefused`, and `McpServerComponent` runs the call once more after 2 s. `dryRun` counts only for tools whose schema declares it. Only `rename_symbol`, `safe_delete`,
-`change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`, `adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol`, `pull_members_up`, `push_members_down`, `extract_interface`, `extract_superclass`, `encapsulate_field`, `make_static`, `make_non_static`, `format_file`, `generate_members`, `apply_quick_fix`, `apply_suggestions` and `fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` and `tests/live_file_tools.py` check the saving.
+`change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`, `adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol`, `pull_members_up`, `push_members_down`, `extract_interface`, `extract_superclass`, `encapsulate_field`, `make_static`, `make_non_static`, `move_instance_method`, `format_file`, `generate_members`, `apply_quick_fix`, `apply_suggestions` and `fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` and `tests/live_file_tools.py` check the saving.
 `complete_at` is not: in Visual Studio it lists the same items wherever the caret is.
 
 ## Tools
@@ -155,6 +155,7 @@ Mutation-capable tools (main-thread execution, with dispatch controlled by the m
 | `encapsulate_field` | `IMcpSelfTransactingWriteTool` | `EncapsulateFieldWorkflow`, subclassed only to return no page; the model gets the page's choices: `PropertyName`, `UseAutoProperty`, and for an auto-property, as the page does, every usage encapsulated, with `ExternalUsagesOnly` and `MakeFieldPrivate` off; `NonInteractive` keeps the user's Encapsulate Field settings, which the refactoring otherwise sets to these choices; the change runs in a PSI transaction that rolls back for a dry run or a refusal |
 | `make_static` | `IMcpSelfTransactingWriteTool` | `MakeStaticWorkflow`; a method gets the dialog's `MakeStaticPage`, whose `Policy` and `ThisParameterName` take the choices before its `Commit` sets the data provider; a property gets no page; `PreExecute` builds the data model; the change runs in a PSI transaction that rolls back for a dry run or a refusal |
 | `make_non_static` | `IMcpSelfTransactingWriteTool` | `MakeNonStaticWorkflow` with a `MakeNonStaticDataProvider` without UI (no page) holding the index of the parameter that becomes `this`, chosen among those the page lists (by value, of a class, struct or interface declared in source); the change runs in a PSI transaction that rolls back for a dry run or a refusal |
+| `move_instance_method` | `IMcpSelfTransactingWriteTool` | `MoveInstanceMethodWorkflow` without its page; the target is set with `SetDataProvider`. `Initialize` is redone without the message box it shows for a method that can be overridden or implements another, which is refused: ReSharper's delegating move writes broken code. The change runs once, through the conflict searcher with `canPerformRefactoring` (kept when nothing conflicts); only `force` runs it again, from a new `PreExecute` |
 | `introduce_symbol` | `IMcpSelfTransactingWriteTool` | `IntroduceVariableWorkflow`, `IntroduceFieldWorkflow` (fields, constants) or `IntroduceParameterWorkflow`, subclassed: `ShowOccurrences` takes the selected expression or all of them. Their availability checks need a text control, so the data context holds an `AnonymousTextControl` on an unbound `TransportTextControl` with the expression selected. Field: an `IntroFieldData` with the dialog's defaults (private, static where the options require it, the first place the options allow), which the C# code reads instead of the view model. Parameter: an `IIntroduceParameterDataProvider` (no page). Variable: the name is set as text in the name hotspot's ranges, and no `SuccessfulFinish`, which starts the hotspots in the editor; the change runs in a PSI transaction that rolls back for a dry run or a refusal |
 
 > `complete_at` is logically read-only but implements `IMcpSelfTransactingWriteTool` solely to obtain main-thread dispatch (the completion engine asserts the R# main thread); it performs no writes.
@@ -337,6 +338,9 @@ Never show the notice from a tool (it is a modal `MessageBox`).
 - `psiFile.Descendants().OfType<T>()` returns a struct enumerator, not `IEnumerable<T>`: `foreach` it, no LINQ.
 - A progress indicator serves one task: a second `Start`, or advancing past its total, logs an error (over a thousand for
   one conflict search). Give each ReSharper call its own `NullProgressIndicator.Create()`.
+- A driven workflow's `ConflictSearcher.SearchConflicts` runs `PreExecute` and the change itself. `Execute` run again on
+  the same data model reuses what that run left: Move Instance Method then added arguments twice and bound to a property
+  rolled back. Run the change again only after a new `PreExecute`.
 - ReSharper's scoped executor (`IModernManualScopedAction.ExecuteAction`) asserts that a document transaction is open and
   no PSI transaction is. An IDE command opens one; a tool opens it with `ISolution.CreateTransactionCookie`.
 
@@ -434,6 +438,7 @@ src/ReSharperMcp/
     EncapsulateFieldTool.cs            # encapsulate_field: ReSharper's Encapsulate Field, headless
     MakeStaticTool.cs                  # make_static: ReSharper's Make Static on a method or property, headless
     MakeNonStaticTool.cs               # make_non_static: ReSharper's Make Non-Static on a static method, headless
+    MoveInstanceMethodTool.cs          # move_instance_method: ReSharper's Move Instance Method on an instance method, headless
     RefactoringConflicts.cs            # Conflicts as 'severity: description  path:line' lines
   HeadlessContext.cs                   # The data context the editor would give with the caret on a symbol or an expression selected
 ```

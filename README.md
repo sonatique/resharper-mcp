@@ -56,6 +56,7 @@ Write tools (modify source — require a write lock):
 | `encapsulate_field` | ReSharper's Encapsulate Field: a property wraps a field and its usages use it; the one property that already returns the field, if there is one, is used instead; `propertyName` defaults to ReSharper's suggestion, `autoProperty` replaces the field with an auto-property; refuses on conflicts (`force` overrides); `dryRun` lists the conflicts |
 | `make_static` | ReSharper's Make Static: an instance method or property becomes static and its callers are updated; `option` says what replaces the instance the body uses: `addThis` (a parameter of the containing type, `thisParameterName`), `addParameters` (a parameter for each instance value used) or `noParameters`; default ReSharper's choice; a property is made static as is; refuses on conflicts (`force` overrides); `dryRun` lists the conflicts |
 | `make_non_static` | ReSharper's Make Non-Static: a static method moves to the type of `thisParameter` (default: the first parameter of a class, struct or interface declared in source), which becomes `this`, and callers call it on the argument; refuses on conflicts (`force` overrides), such as a member of that signature in the target type; `dryRun` lists the conflicts |
+| `move_instance_method` | ReSharper's Move Instance Method: an instance method moves to the type of `target`, a parameter, field or property (default: the first parameter that can receive it), and callers call it on that value; what the body used from the old type comes through a parameter, and a non-public field it used through a new property; refuses a method that can be overridden or implements another member, and refuses on conflicts (`force` overrides), such as a member of that signature in the target type or a field to wrap; `dryRun` lists the conflicts |
 | `introduce_symbol` | ReSharper's Introduce Variable, Field and Parameter on an expression selected by line and columns: a local variable, field, constant or parameter takes its value, and the expression, or every equal one with `allOccurrences`, becomes its name; a parameter is passed by every call; refuses on conflicts (`force` overrides), such as a parameter name already in use; `dryRun` changes nothing |
 
 ### Symbol resolution
@@ -119,8 +120,8 @@ The script builds the plugin and copies it to your local Rider plugin directory.
 ### ReSharper in Visual Studio
 
 Requires ReSharper 2026.2 in Visual Studio 2026. Visual Studio gets the read-only tools above (without `complete_at`)
-and twenty-three edit tools, `rename_symbol`, `safe_delete`, `change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`,
-`adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol`, `pull_members_up`, `push_members_down`, `extract_interface`, `extract_superclass`, `encapsulate_field`, `make_static`, `make_non_static`, `format_file`, `generate_members`, `apply_quick_fix`, `apply_suggestions` and `fix_usings`, which save the files they change. A file that already had unsaved edits in Visual Studio is changed but not saved, and the result names it.
+and twenty-four edit tools, `rename_symbol`, `safe_delete`, `change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`,
+`adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol`, `pull_members_up`, `push_members_down`, `extract_interface`, `extract_superclass`, `encapsulate_field`, `make_static`, `make_non_static`, `move_instance_method`, `format_file`, `generate_members`, `apply_quick_fix`, `apply_suggestions` and `fix_usings`, which save the files they change. A file that already had unsaved edits in Visual Studio is changed but not saved, and the result names it.
 
 #### Set up with an agent
 
