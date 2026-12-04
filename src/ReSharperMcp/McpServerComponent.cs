@@ -300,7 +300,8 @@ namespace ReSharperMcp
                     return null;
                 saving ??= (operations, new List<EditedDocument>(), new List<string>());
                 var (_, edited, kept) = saving.Value;
-                var before = operations.GetUnsavedDocuments()
+                // Visual Studio can list a document twice.
+                var before = operations.GetUnsavedDocuments().Distinct()
                     .ToDictionary(document => document, document => document.LastModificationStamp);
                 // The user's own edits: unsaved, not the disk's text, and not what this call changed before. A dry run
                 // leaves documents flagged unsaved that still have the disk's text.
@@ -310,7 +311,7 @@ namespace ReSharperMcp
                     .ToList();
                 return new Ending(() =>
                 {
-                    var touched = operations.GetUnsavedDocuments()
+                    var touched = operations.GetUnsavedDocuments().Distinct()
                         .Where(document => !before.TryGetValue(document, out var stamp) || stamp != document.LastModificationStamp)
                         .ToList();
                     kept.AddRange(touched.Where(own.Contains).Select(document => FilePath(document, solution)).Except(kept).ToList());
