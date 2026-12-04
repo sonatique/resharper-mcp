@@ -68,6 +68,7 @@
       <li><b>change_nullability</b>: Change Nullability: a type made nullable (write)</li>
       <li><b>move_into_matching_files</b>: Move Types into Matching Files: each type into a file of its name (write)</li>
       <li><b>convert_using</b>: Convert to Global Using and back: a using made global, or a global using made local (write)</li>
+      <li><b>rename_file</b>: Rename File: a source file renamed in its project (write)</li>
     </ul>
 
     <p>Supports C#, F#, VB, and any language with a ReSharper PSI implementation.</p>

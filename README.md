@@ -70,6 +70,7 @@ Write tools (modify source — require a write lock):
 | `change_nullability` | ReSharper's Change Nullability: a field, property, method's return, parameter or local variable made nullable (`string` to `string?`); as in ReSharper, implementations, overrides and readers are left as they are; refuses on conflicts; `dryRun` lists the conflicts |
 | `move_into_matching_files` | ReSharper's Move Types into Matching Files over a `scope` of projects, folders and files: types sharing a file move to new files of their names, a file holding one type of another name is renamed; lists each move; refuses on conflicts; `dryRun` lists them |
 | `convert_using` | ReSharper's Convert to Global Using and back: `to` `global` moves a using of `namespace` into the project's global usings file (`fileName`, created when missing) and removes it from every file; `to` `local` removes a global using and adds a using to each file that needs it; refuses on conflicts; `dryRun` lists them |
+| `rename_file` | ReSharper's Rename File: a source file renamed in its project; its types keep their names (`rename_symbol` renames a type); refuses a name the folder already has; `dryRun` checks without changing anything |
 
 ### Symbol resolution
 
@@ -132,8 +133,8 @@ The script builds the plugin and copies it to your local Rider plugin directory.
 ### ReSharper in Visual Studio
 
 Requires ReSharper 2026.2 in Visual Studio 2026. Visual Studio gets the read-only tools above (without `complete_at`)
-and thirty-six edit tools, `rename_symbol`, `safe_delete`, `change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`,
-`adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol`, `pull_members_up`, `push_members_down`, `extract_interface`, `extract_superclass`, `encapsulate_field`, `make_static`, `make_non_static`, `move_instance_method`, `extract_class`, `transform_parameters`, `inline_parameter`, `use_base_type`, `convert`, `invert_boolean`, `copy_type`, `move_type_to_outer_scope`, `inline_class`, `change_nullability`, `move_into_matching_files`, `convert_using`, `format_file`, `generate_members`, `apply_quick_fix`, `apply_suggestions` and `fix_usings`, which save the files they change. A file that already had unsaved edits in Visual Studio is changed but not saved, and the result names it.
+and thirty-seven edit tools, `rename_symbol`, `safe_delete`, `change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`,
+`adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol`, `pull_members_up`, `push_members_down`, `extract_interface`, `extract_superclass`, `encapsulate_field`, `make_static`, `make_non_static`, `move_instance_method`, `extract_class`, `transform_parameters`, `inline_parameter`, `use_base_type`, `convert`, `invert_boolean`, `copy_type`, `move_type_to_outer_scope`, `inline_class`, `change_nullability`, `move_into_matching_files`, `convert_using`, `rename_file`, `format_file`, `generate_members`, `apply_quick_fix`, `apply_suggestions` and `fix_usings`, which save the files they change. A file that already had unsaved edits in Visual Studio is changed but not saved, and the result names it.
 
 #### Set up with an agent
 
