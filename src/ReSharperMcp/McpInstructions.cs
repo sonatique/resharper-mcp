@@ -53,6 +53,7 @@ namespace ReSharperMcp
                   + "inline_class (a class held in a field merged into the type holding it), "
                   + "change_nullability (a type made nullable), "
                   + "move_into_matching_files (each type into a file of its name), "
+                  + "convert_using (a using made global, or a global using made local), "
                   + "format_file (formatting or code cleanup of files), "
                   + "generate_members (a constructor or equality members), apply_quick_fix (a fix list_quick_fixes lists at a "
                   + "position), apply_suggestions (an inspection's fixes across a file) and "
