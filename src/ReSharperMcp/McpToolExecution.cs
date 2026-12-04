@@ -19,11 +19,14 @@ namespace ReSharperMcp
     private readonly Lifetime _lifetime;
     private readonly IShellLocks _locks;
     private readonly IReadConstraint _committed;
+    private readonly Func<IDisposable> _changing;
 
-    public McpToolExecution(Lifetime lifetime, IShellLocks locks, ISolution solution, Action<string> progress)
+    public McpToolExecution(Lifetime lifetime, IShellLocks locks, ISolution solution, Action<string> progress,
+      Func<IDisposable> changing)
     {
       _lifetime = lifetime;
       _locks = locks;
+      _changing = changing;
       Progress = progress ?? (_ => { });
       // Not `new AllDocumentsAreCommittedReadConstraint(...)`: that class is internal from Rider 2026.3 on.
       _committed = solution.GetPsiServices().Files.AllDocumentsAreCommittedConstraint;
@@ -34,6 +37,11 @@ namespace ReSharperMcp
     ///   <see cref="OperationCanceledException" /> once that caller has gone.
     /// </summary>
     public Action<string> Progress { get; }
+
+    /// <summary>
+    ///   Wraps a change made on the main thread. In Visual Studio, the documents it changes are saved after the call.
+    /// </summary>
+    public IDisposable Changing() => _changing();
 
     /// <remarks>
     ///   The callback may be retried when IDE writes interrupt it; it must have no side effects.

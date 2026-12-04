@@ -148,7 +148,7 @@ namespace ReSharperMcp
                     or MoveToFolderTool or MoveToFileTool or AdjustNamespacesTool or MoveStaticMembersTool or ExtractMethodTool or InlineSymbolTool
                     or IntroduceSymbolTool or PullMembersUpTool or PushMembersDownTool
                     or ExtractInterfaceTool or ExtractSuperclassTool or EncapsulateFieldTool or MakeStaticTool or MakeNonStaticTool
-                    or FormatFileTool or GenerateMembersTool))
+                    or FormatFileTool or GenerateMembersTool or ApplyQuickFixTool or ApplySuggestionsTool))
                 return;
 
             tools.Add(new ToolDefinition
@@ -171,7 +171,6 @@ namespace ReSharperMcp
         {
             using var request = Lifetime.Define(_lifetime, $"ReSharperMcp.{tool.Name}");
             using var timer = new CancellationTokenSource();
-            var execution = new McpToolExecution(request.Lifetime, shellLocks, solution, progress);
             var properties = JObject.FromObject(tool.InputSchema)["properties"];
             // Only a tool that declares dryRun honours it; another one would edit without saving.
             var dryRun = args["dryRun"]?.Value<bool>() == true && properties?["dryRun"] != null;
@@ -179,6 +178,7 @@ namespace ReSharperMcp
             var limit = ToolTimeoutSeconds + (properties?["wait"] != null ? Wait(args) : 0);
             // Visual Studio keeps what an edit changes in its documents; Rider saves them by itself.
             (DocumentOperationsImpl Operations, List<EditedDocument> Edited, List<string> Kept)? saving = null;
+            var execution = new McpToolExecution(request.Lifetime, shellLocks, solution, progress, Changing);
             var task = RunAsync();
             var timeout = Task.Delay(TimeSpan.FromSeconds(limit), timer.Token);
 
@@ -242,18 +242,9 @@ namespace ReSharperMcp
             Task<object> ExecuteWriteAsync() =>
                 shellLocks.ExecuteOrQueueReadLockAsync(request.Lifetime, $"ReSharperMcp.{tool.Name}", () =>
                 {
-                    var operations = Host.IsVisualStudio
-                        ? solution.TryGetComponent<IDocumentStorageHelpers>() as DocumentOperationsImpl
-                        : null;
-                    var before = operations?.GetUnsavedDocuments()
-                        .ToDictionary(document => document, document => document.LastModificationStamp);
-                    // The user's own edits: unsaved, and not the disk's text. A dry run leaves documents flagged
-                    // unsaved that still have the disk's text.
-                    var own = before?.Keys
-                        .Where(document => !DiskSync.HasText(FilePath(document, solution), document.GetText()))
-                        .ToList();
                     object result = null;
-                    try
+                    // A tool that throws has its changes rolled back too, and those documents need their save as well.
+                    using (Changing())
                     {
                         shellLocks.ExecuteWithWriteLock(() =>
                         {
@@ -293,29 +284,45 @@ namespace ReSharperMcp
                             }
                         });
                     }
-                    // A tool that throws has its changes rolled back too, and those documents need their save as well.
-                    finally
-                    {
-                        if (operations != null)
-                        {
-                            var touched = operations.GetUnsavedDocuments()
-                                .Where(document => !before.TryGetValue(document, out var stamp) || stamp != document.LastModificationStamp)
-                                .ToList();
-                            var kept = touched.Where(own.Contains).Select(document => FilePath(document, solution)).ToList();
-                            var edited = touched.Where(document => !own.Contains(document))
-                                .Select(document => new EditedDocument(document, FilePath(document, solution)))
-                                .ToList();
-                            // A rolled-back change (a dry run, a conflict search) leaves documents flagged unsaved with
-                            // the disk's text, and Visual Studio stops reloading them from disk: each gets one save. Some
-                            // keep the flag however often they are saved, so it is not repeated.
-                            foreach (var document in edited.Where(document => document.SameAsDisk))
-                                operations.SaveDocument(document.Document);
-                            saving = (operations, edited.Where(document => !document.SameAsDisk && !dryRun).ToList(), kept);
-                        }
-                    }
 
                     return result;
                 });
+
+            // A change on the main thread, whose documents Visual Studio leaves unsaved: they are saved after the call.
+            IDisposable Changing()
+            {
+                if (!Host.IsVisualStudio || solution.TryGetComponent<IDocumentStorageHelpers>() is not DocumentOperationsImpl operations)
+                    return null;
+                saving ??= (operations, new List<EditedDocument>(), new List<string>());
+                var (_, edited, kept) = saving.Value;
+                var before = operations.GetUnsavedDocuments()
+                    .ToDictionary(document => document, document => document.LastModificationStamp);
+                // The user's own edits: unsaved, not the disk's text, and not what this call changed before. A dry run
+                // leaves documents flagged unsaved that still have the disk's text.
+                var own = before.Keys
+                    .Where(document => !DiskSync.HasText(FilePath(document, solution), document.GetText())
+                                       && !edited.Any(mine => mine.Document == document && mine.Stamp == document.LastModificationStamp))
+                    .ToList();
+                return new Ending(() =>
+                {
+                    var touched = operations.GetUnsavedDocuments()
+                        .Where(document => !before.TryGetValue(document, out var stamp) || stamp != document.LastModificationStamp)
+                        .ToList();
+                    kept.AddRange(touched.Where(own.Contains).Select(document => FilePath(document, solution)).Except(kept).ToList());
+                    foreach (var document in touched.Where(document => !own.Contains(document)))
+                    {
+                        var change = new EditedDocument(document, FilePath(document, solution));
+                        edited.RemoveAll(mine => mine.Document == document);
+                        // A rolled-back change (a dry run, a conflict search) leaves documents flagged unsaved with the
+                        // disk's text, and Visual Studio stops reloading them from disk: each gets one save. Some keep the
+                        // flag however often they are saved, so it is not repeated.
+                        if (change.SameAsDisk)
+                            operations.SaveDocument(document);
+                        else if (!dryRun)
+                            edited.Add(change);
+                    }
+                });
+            }
 
             // A save reaches Visual Studio after the edit's own changes, and one sent too early is lost: repeat it
             // until the disk has the document's text. Stop for a file someone else writes, or the user edits, meanwhile.
@@ -392,6 +399,13 @@ namespace ReSharperMcp
             && !double.IsNaN(seconds)
                 ? (int)Math.Min(Math.Max(seconds, 0), McpToolExecution.MaxWaitSeconds)
                 : 0;
+
+        private sealed class Ending : IDisposable
+        {
+            private readonly Action _end;
+            public Ending(Action end) => _end = end;
+            public void Dispose() => _end();
+        }
 
         /// <summary>An unsaved document after an edit, as it was right after the edit.</summary>
         private sealed class EditedDocument

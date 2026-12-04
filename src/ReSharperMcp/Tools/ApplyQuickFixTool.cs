@@ -58,7 +58,7 @@ namespace ReSharperMcp.Tools
             {
                 var result = Prepare(arguments);
 
-                return result is Func<object> apply ? scope.MainReadAction(apply) : scope.Value(result);
+                return result is Func<object> apply ? scope.MainReadAction(() => { using (execution.Changing()) return apply(); }) : scope.Value(result);
             });
 
         private object Prepare(JObject arguments)

@@ -90,7 +90,8 @@ it is an in-memory edit, the document counts as unsaved, and Rider's autosave la
 it reverted a file the agent had just restored. `tests/live_disk_sync.py` checks for this.
 
 **Visual Studio does not save what an edit changes.** ReSharper leaves the changed documents unsaved in Visual Studio,
-so after a write tool `McpServerComponent` saves them through `DocumentOperationsImpl.SaveDocument` (Visual Studio's
+so after a write tool, and after the main-thread change of an `IMcpAsyncTool` (`McpToolExecution.Changing`), `McpServerComponent`
+saves them through `DocumentOperationsImpl.SaveDocument` (Visual Studio's
 override saves through Visual Studio itself). A save sent right after the edit can reach Visual Studio before the edit
 and be lost, so it is repeated until the disk has the document's text (10 s). Saved are only documents the call changed.
 One left with the disk's text (a dry run, a conflict search or a failing tool rolls its change back, and Visual Studio then stops
@@ -101,7 +102,7 @@ result names each. A file rewritten with the text it had before the edit is not 
 Studio before the edit. A commit soon after Visual Studio saved a file the change touches can be refused while Visual
 Studio reloads it (`EnsureWritableResult.CHANGES_DETECTED`, nothing written): tools commit through `PsiHelpers.Committed`,
 which throws `CommitRefused`, and `McpServerComponent` runs the call once more after 2 s. `dryRun` counts only for tools whose schema declares it. Only `rename_symbol`, `safe_delete`,
-`change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`, `adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol`, `pull_members_up`, `push_members_down`, `extract_interface`, `extract_superclass`, `encapsulate_field`, `make_static`, `make_non_static`, `format_file`, `generate_members` and `fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` checks the saving.
+`change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`, `adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol`, `pull_members_up`, `push_members_down`, `extract_interface`, `extract_superclass`, `encapsulate_field`, `make_static`, `make_non_static`, `format_file`, `generate_members`, `apply_quick_fix`, `apply_suggestions` and `fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` and `tests/live_file_tools.py` check the saving.
 `complete_at` is not: in Visual Studio it lists the same items wherever the caret is.
 
 ## Tools
@@ -336,6 +337,8 @@ Never show the notice from a tool (it is a modal `MessageBox`).
 - `psiFile.Descendants().OfType<T>()` returns a struct enumerator, not `IEnumerable<T>`: `foreach` it, no LINQ.
 - A progress indicator serves one task: a second `Start`, or advancing past its total, logs an error (over a thousand for
   one conflict search). Give each ReSharper call its own `NullProgressIndicator.Create()`.
+- ReSharper's scoped executor (`IModernManualScopedAction.ExecuteAction`) asserts that a document transaction is open and
+  no PSI transaction is. An IDE command opens one; a tool opens it with `ISolution.CreateTransactionCookie`.
 
 ### Daemon API
 `IDaemon` has no public "get current highlightings" API. For file errors, walk the PSI tree:

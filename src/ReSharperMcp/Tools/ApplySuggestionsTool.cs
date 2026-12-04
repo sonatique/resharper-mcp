@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using JetBrains.Application;
 using JetBrains.Application.Threading;
 using JetBrains.Application.Progress;
+using JetBrains.DocumentManagers.Transactions;
 using JetBrains.ProjectModel;
 using JetBrains.ReSharper.Feature.Services.Bulbs;
 using JetBrains.ReSharper.Feature.Services.Daemon;
@@ -13,6 +14,7 @@ using JetBrains.ReSharper.Feature.Services.Intentions.Scoped.Actions;
 using JetBrains.ReSharper.Feature.Services.Intentions.Scoped.Scopes;
 using JetBrains.ReSharper.Feature.Services.QuickFixes;
 using JetBrains.ReSharper.Psi;
+using JetBrains.Util;
 using Newtonsoft.Json.Linq;
 
 namespace ReSharperMcp.Tools
@@ -199,12 +201,19 @@ namespace ReSharperMcp.Tools
                         var text = FixText(instance);
                         return scope.MainReadAction(() =>
                         {
-                            // Scoped actions manage their own writes and may run analysis between transactions.
+                            // Scoped actions manage their own writes and may run analysis between transactions, inside the
+                            // document transaction an IDE command opens.
                             pass.TypeName = typeName;
+                            using var changing = execution.Changing();
+                            using var transaction = _solution.CreateTransactionCookie(DefaultAction.Rollback,
+                                "ReSharperMcp.apply_suggestions", NullProgressIndicator.Create());
                             try
                             {
                                 scoped.ExecuteAction(_solution, new SourceFileScope(sourceFile), info.Highlighting,
                                     NullProgressIndicator.Create());
+                                var committed = transaction.Commit(NullProgressIndicator.Create());
+                                if (!committed.Successful)
+                                    throw new InvalidOperationException($"not applied: {committed.EnsureWritableMessage}");
                                 pass.Applied = $"{inspectionId ?? "(no id)"} — \"{text}\"";
                                 _solution.GetPsiServices().Caches.Update();
                             }
