@@ -175,6 +175,7 @@ namespace ReSharperMcp.Tools
                 var settingsManager = _solution.GetComponent<HighlightingSettingsManager>();
                 var quickFixTable = _solution.GetComponent<QuickFixTable>();
                 var pass = new Pass();
+                using var context = CompilationContexts.For(sourceFile);
                 foreach (var info in DaemonHighlightingCollector.Collect(_solution, sourceFile))
                 {
                     Interruption.Current.CheckAndThrow();
@@ -254,6 +255,7 @@ namespace ReSharperMcp.Tools
         {
             var wouldApply = new List<string>();
             var seenTypes = new HashSet<string>();
+            using var context = CompilationContexts.For(sourceFile);
             foreach (var info in DaemonHighlightingCollector.Collect(_solution, sourceFile))
             {
                 var inspectionId = GetInspectionId(settingsManager, info.Highlighting);
@@ -284,6 +286,7 @@ namespace ReSharperMcp.Tools
             IPsiSourceFile sourceFile, HighlightingSettingsManager settingsManager, QuickFixTable quickFixTable)
         {
             var ids = new HashSet<string>();
+            using var context = CompilationContexts.For(sourceFile);
             foreach (var info in DaemonHighlightingCollector.Collect(_solution, sourceFile))
             {
                 var inspectionId = GetInspectionId(settingsManager, info.Highlighting);

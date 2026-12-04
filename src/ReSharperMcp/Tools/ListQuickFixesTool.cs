@@ -90,6 +90,7 @@ namespace ReSharperMcp.Tools
                 return new { error = $"Invalid position {line}:{column}: {e.Message}" };
             }
 
+            using var context = CompilationContexts.For(sourceFile);
             IContextBoundSettingsStore settings;
             QuickFixTable quickFixTable;
             try

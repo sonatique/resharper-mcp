@@ -188,6 +188,7 @@ namespace ReSharperMcp.Tools
         /// </summary>
         private List<Candidate> CollectCandidates(IPsiSourceFile sourceFile, IDocument document, int offset)
         {
+            using var context = CompilationContexts.For(sourceFile);
             var result = new List<Candidate>();
             var seen = new HashSet<string>();
 
