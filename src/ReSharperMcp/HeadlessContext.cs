@@ -25,7 +25,7 @@ namespace ReSharperMcp
     public static class HeadlessContext
     {
         /// <param name="components">The solution's container: features look components up through the context.</param>
-        /// <param name="textControl">Add an editor no window shows, with the caret on the declaration's name and nothing selected.</param>
+        /// <param name="textControl">Add an editor no window shows, with the caret on the declaration's name and nothing selected, and its file.</param>
         public static IDataContext Create(ISolution solution, IComponentContainer components, IDeclaredElement element, Lifetime lifetime, bool textControl = false)
         {
             var elements = new[] { element }.ToDeclaredElementsDataConstant();
@@ -58,6 +58,8 @@ namespace ReSharperMcp
                     control.Caret.MoveTo(name.StartOffset.Offset, CaretVisualPlacement.DontScrollIfVisible);
                     rules.AddRule("ReSharperMcp", TextControlDataConstants.TEXT_CONTROL, control)
                         .AddRule("ReSharperMcp", DocumentModelDataConstants.DOCUMENT, name.Document);
+                    if (declaration.GetSourceFile() is { } sourceFile)
+                        rules.AddRule("ReSharperMcp", PsiDataConstants.SOURCE_FILE, sourceFile);
                 }
             }
 

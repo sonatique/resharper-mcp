@@ -48,6 +48,7 @@ def main():
     box, made, prim, shape, sq, named, nm, ext, user = (f'CvBox{r}', f'CvMade{r}', f'CvPrim{r}', f'CvShape{r}',
                                                         f'CvSq{r}', f'ICvNamed{r}', f'CvNamed{r}', f'CvExt{r}', f'CvUser{r}')
     path = folder / f'{user}.cs'
+    part = folder / f'CvPart{r}.Extra.cs'
     lines = [
         f'namespace {args.namespace}',
         '{',
@@ -89,6 +90,13 @@ def main():
         f'    public interface {named} {{ string Label(); }}',
         '',
         f'    public class {nm} : {named} {{ public string Label() => "n"; }}',
+        '',
+        f'    public class CvPart{r}',
+        '    {',
+        '        public int Alpha() => 1;',
+        '',
+        '        public int Beta() => 2;',
+        '    }',
         '',
         f'    public static class {ext}',
         '    {',
@@ -138,6 +146,11 @@ def main():
         results['abstract_class'] = call('convert', symbolName=named, to='abstract_class')
         results['extension'] = call('convert', symbolName=f'{ext}.Twice', to='extension')
         results['static'] = call('convert', symbolName=f'{ext}.Thrice', to='static')
+        no_members = call('convert', symbolName=f'CvPart{r}', to='partial')
+        part_dry = call('convert', symbolName=f'CvPart{r}', to='partial', members=['Beta'], fileName=part.name, dryRun=True)
+        part_after_dry = part.exists()
+        results['partial'] = call('convert', symbolName=f'CvPart{r}', to='partial', members=['Beta'], fileName=part.name)
+        new = part.read_text(encoding='utf-8-sig') if part.exists() else ''
         text = path.read_text(encoding='utf-8-sig')
         after = call('inspect_code', minSeverity='error', wait=60)
     except BaseException:
@@ -148,6 +161,7 @@ def main():
         time.sleep(10)
         for _ in range(2):
             path.unlink(missing_ok=True)
+            part.unlink(missing_ok=True)
             subprocess.run(['git', '-C', args.dir, 'checkout', '--', '.'], check=True)
             # The IDE may still write what it changed a few seconds later.
             time.sleep(10)
@@ -164,11 +178,15 @@ def main():
         'abstract_class': f'abstract class {named}' in text,
         'extension': 'Twice(this int x)' in text and '1.Twice()' in flat,
         'static': f'{ext}.Thrice(2)' in flat,
+        'partial': f'partial class CvPart{r}' in text and 'Alpha()' in text and 'Beta()' not in text
+                   and f'partial class CvPart{r}' in new and 'Beta()' in new,
     }
     cases = [
         ('dry run changes nothing', 'dry run: nothing changed' in dry and after_dry == clean),
         ('an unknown target is refused', "'to' must be one of" in bad),
         ('a target the symbol cannot become is refused', 'it needs an abstract class' in wrong),
+        ('partial without members is refused', "in 'members'" in no_members),
+        ('partial dry run creates no file', 'dry run: nothing changed' in part_dry and not part_after_dry),
         *((f'to {key}', 'converted.' in results[key] and ok) for key, ok in expect.items()),
         ('the changes add no compile error', after.splitlines()[0].split('minSeverity error')[1]
          == before.splitlines()[0].split('minSeverity error')[1]),
@@ -179,7 +197,7 @@ def main():
         print(f"{'ok  ' if ok else 'FAIL'} {label}")
     if failures:
         print(*seen, sep='\n')
-        print(text)
+        print(text, new, sep='\n-----\n')
     sys.exit(1 if failures else 0)
 
 

@@ -46,7 +46,7 @@ namespace ReSharperMcp
                   + "transform_parameters (parameters replaced by one of a new class or record), "
                   + "inline_parameter (a parameter removed, the value the calls pass put in the body), "
                   + "use_base_type (a type replaced with a base type or interface wherever the code allows), "
-                  + "convert (property and method, method and indexer, auto-property, abstract class and interface, static and extension method, constructor to factory method), "
+                  + "convert (property and method, method and indexer, auto-property, abstract class and interface, static and extension method, constructor to factory method, type to partial), "
                   + "format_file (formatting or code cleanup of files), "
                   + "generate_members (a constructor or equality members), apply_quick_fix (a fix list_quick_fixes lists at a "
                   + "position), apply_suggestions (an inspection's fixes across a file) and "
