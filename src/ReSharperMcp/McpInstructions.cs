@@ -58,6 +58,7 @@ namespace ReSharperMcp
                   + "rename_file (a source file renamed in its project), "
                   + "safe_delete_folder (folders and files deleted when nothing outside uses them), "
                   + "apply_context_action (the bulb menu's context actions at a position: type aliases and more), "
+                  + "remove_unused_references (assembly, project and package references no code uses), "
                   + "format_file (formatting or code cleanup of files), "
                   + "generate_members (a constructor or equality members), apply_quick_fix (a fix list_quick_fixes lists at a "
                   + "position), apply_suggestions (an inspection's fixes across a file) and "
