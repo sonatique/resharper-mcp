@@ -116,6 +116,7 @@ namespace ReSharperMcp
             RegisterTool(new MakeStaticTool(solution, components), shellLocks, solution, tools, handlers);
             RegisterTool(new MakeNonStaticTool(solution, components), shellLocks, solution, tools, handlers);
             RegisterTool(new MoveInstanceMethodTool(solution, components), shellLocks, solution, tools, handlers);
+            RegisterTool(new ExtractClassTool(solution, components), shellLocks, solution, tools, handlers);
             RegisterTool(new GetDiagnosticsTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new InspectCodeTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new ListQuickFixesTool(solution), shellLocks, solution, tools, handlers);
@@ -149,7 +150,7 @@ namespace ReSharperMcp
                     or MoveToFolderTool or MoveToFileTool or AdjustNamespacesTool or MoveStaticMembersTool or ExtractMethodTool or InlineSymbolTool
                     or IntroduceSymbolTool or PullMembersUpTool or PushMembersDownTool
                     or ExtractInterfaceTool or ExtractSuperclassTool or EncapsulateFieldTool or MakeStaticTool or MakeNonStaticTool
-                    or FormatFileTool or GenerateMembersTool or ApplyQuickFixTool or ApplySuggestionsTool or MoveInstanceMethodTool))
+                    or FormatFileTool or GenerateMembersTool or ApplyQuickFixTool or ApplySuggestionsTool or MoveInstanceMethodTool or ExtractClassTool))
                 return;
 
             tools.Add(new ToolDefinition
