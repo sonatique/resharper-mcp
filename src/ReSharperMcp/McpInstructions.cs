@@ -52,6 +52,7 @@ namespace ReSharperMcp
                   + "move_type_to_outer_scope (a nested type out of its containing type), "
                   + "inline_class (a class held in a field merged into the type holding it), "
                   + "change_nullability (a type made nullable), "
+                  + "move_into_matching_files (each type into a file of its name), "
                   + "format_file (formatting or code cleanup of files), "
                   + "generate_members (a constructor or equality members), apply_quick_fix (a fix list_quick_fixes lists at a "
                   + "position), apply_suggestions (an inspection's fixes across a file) and "
