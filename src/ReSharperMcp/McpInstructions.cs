@@ -43,6 +43,7 @@ namespace ReSharperMcp
                   + "make_static (an instance method or property made static), make_non_static (a static method moved to the "
                   + "type of a parameter, which becomes 'this'), move_instance_method (an instance method moved to the type of a "
                   + "parameter, field or property), extract_class (members moved to a new class the type holds in a field), "
+                  + "transform_parameters (parameters replaced by one of a new class or record), "
                   + "format_file (formatting or code cleanup of files), "
                   + "generate_members (a constructor or equality members), apply_quick_fix (a fix list_quick_fixes lists at a "
                   + "position), apply_suggestions (an inspection's fixes across a file) and "
