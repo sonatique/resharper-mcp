@@ -67,6 +67,12 @@ namespace ReSharperMcp.Tools
                     type = "string",
                     description = "'error', 'warning', 'suggestion' or 'hint'. Default: 'warning'."
                 },
+                inspectionIds = new
+                {
+                    type = "array",
+                    items = new { type = "string" },
+                    description = "Only issues whose inspection id starts with one of these, e.g. 'UnusedMember' or 'UnusedType.Global'."
+                },
                 maxIssues = new
                 {
                     type = "integer",
@@ -92,6 +98,8 @@ namespace ReSharperMcp.Tools
             var minSeverity = string.IsNullOrEmpty(severityText) ? Severity.WARNING : GetDiagnosticsTool.ParseSeverity(severityText);
             if (minSeverity == null)
                 return new { error = $"Unknown minSeverity '{severityText}': use 'error', 'warning', 'suggestion' or 'hint'." };
+            var ids = (arguments["inspectionIds"] as JArray)?.Select(item => item.ToString().Trim()).Where(item => item.Length > 0).ToList()
+                      ?? new List<string>();
             var maxIssues = arguments["maxIssues"]?.Value<int>() is { } max && max > 0 ? max : DefaultMaxIssues;
             var wait = TimeSpan.FromSeconds(McpServerComponent.Wait(arguments));
             var scope = (arguments["scope"] as JArray)?.Select(item => item.ToString()).Where(item => item.Length > 0).ToList()
@@ -103,7 +111,7 @@ namespace ReSharperMcp.Tools
 
             var (analysis, reason) = await execution.Read(() => Analysis(minSeverity.Value)).ConfigureAwait(false);
             if (analysis != null)
-                return await FromAnalysis(analysis, files, skipped, minSeverity.Value, maxIssues, wait, watch, execution).ConfigureAwait(false);
+                return await FromAnalysis(analysis, files, skipped, minSeverity.Value, maxIssues, ids, wait, watch, execution).ConfigureAwait(false);
 
             var limit = TimeSpan.FromSeconds(Math.Max(DefaultSeconds, wait.TotalSeconds));
             var issues = new ConcurrentBag<Issue>();
@@ -135,7 +143,7 @@ namespace ReSharperMcp.Tools
                 notes.Add($"could not inspect {failures.Count} file{(failures.Count == 1 ? "" : "s")}; first: {failures.First()}");
 
             var header = $"inspected {inspected} file{(inspected == 1 ? "" : "s")} in {watch.Elapsed.TotalSeconds:0} s";
-            return Render(header, issues, notes, skipped, minSeverity.Value, maxIssues);
+            return Render(header, issues, notes, skipped, minSeverity.Value, maxIssues, ids);
         }
 
         /// <returns>
@@ -160,7 +168,7 @@ namespace ReSharperMcp.Tools
         }
 
         private async Task<object> FromAnalysis(SolutionAnalysisManager manager, List<List<IPsiSourceFile>> files,
-            List<string> skipped, Severity minSeverity, int maxIssues, TimeSpan wait, Stopwatch watch, McpToolExecution execution)
+            List<string> skipped, Severity minSeverity, int maxIssues, List<string> ids, TimeSpan wait, Stopwatch watch, McpToolExecution execution)
         {
             // Right after a change, files count as up to date until the analysis reaches them; Completed is false meanwhile.
             var configuration = SolutionAnalysisConfiguration.GetInstance(_solution);
@@ -184,7 +192,7 @@ namespace ReSharperMcp.Tools
                     ? $"the analysis is paused in {Host.Name}"
                     : (late.Count > 0 ? "other files may change too" : "files may still change") + "; 'wait' gives the analysis time to finish");
 
-            return Render(State(completed, files.Count - late.Count, files.Count), issues, notes, skipped, minSeverity, maxIssues);
+            return Render(State(completed, files.Count - late.Count, files.Count), issues, notes, skipped, minSeverity, maxIssues, ids);
         }
 
         private static string State(bool completed, int current, int total) =>
@@ -327,10 +335,11 @@ namespace ReSharperMcp.Tools
         }
 
         private string Render(string header, IEnumerable<Issue> found, List<string> notes, List<string> skipped,
-            Severity minSeverity, int maxIssues)
+            Severity minSeverity, int maxIssues, List<string> inspectionIds)
         {
             // The same issue comes once per target framework.
             var issues = found.Distinct()
+                .Where(x => inspectionIds.Count == 0 || x.Id != null && inspectionIds.Any(id => x.Id.StartsWith(id, StringComparison.OrdinalIgnoreCase)))
                 .OrderByDescending(x => x.Severity).ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Line).ThenBy(x => x.Column)
                 .ToList();
             var counts = issues.GroupBy(x => x.Severity).OrderByDescending(x => x.Key)

@@ -26,7 +26,8 @@ namespace ReSharperMcp
             + "other files included. With ReSharper's solution-wide analysis on, it answers as soon as the analysis has "
             + "caught up; without wait it answers at once, with the share of files that are current. get_file_errors is "
             + "a faster check of the files themselves (changedSince: '<git ref>' or changed: true checks every changed "
-            + "file). inspect_code without minSeverity lists warnings too.\n"
+            + "file). inspect_code without minSeverity lists warnings too; inspectionIds keeps the ids that start with "
+            + "those given, e.g. 'Unused' for unused code, with minSeverity 'hint'.\n"
             + "- find_usages prints rg-style 'path:line: code' lines; mode 'files' lists only the files.\n"
             + (Host.IsVisualStudio
                 ? "- Edits: rename_symbol (semantic, solution-wide; try dryRun first), safe_delete (refuses while "

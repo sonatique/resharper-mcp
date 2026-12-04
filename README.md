@@ -28,7 +28,7 @@ Supports C#, F#, VB, and any language with a ReSharper PSI implementation.
 | `value_destination` | Where those values go: ReSharper's Value Destination tree |
 | `navigate_to` | ReSharper's Navigate To: base, derived, implementations, type, overloads, extension methods, exposing and consuming APIs, referenced code, related files |
 | `get_diagnostics` | Run daemon inspections on a file; reports severity, inspection id, message, location, and quick-fix availability |
-| `inspect_code` | ReSharper's Inspect Code over the solution, or over projects, folders and files: one line per issue at or above `minSeverity`, with counts per inspection; `minSeverity: "error"` is the solution-wide compile check. With ReSharper's solution-wide analysis on, it answers at once and says what share of files is current; `wait` lets the analysis finish first, sending progress messages |
+| `inspect_code` | ReSharper's Inspect Code over the solution, or over projects, folders and files: one line per issue at or above `minSeverity`, with counts per inspection; `minSeverity: "error"` is the solution-wide compile check. With ReSharper's solution-wide analysis on, it answers at once and says what share of files is current; `wait` lets the analysis finish first, sending progress messages; `inspectionIds` keeps the inspections whose id starts with those given (`Unused` for unused code) |
 | `list_quick_fixes` | List the ReSharper quick-fixes (bulb actions) available at a position |
 | `complete_at` | Get code completion suggestions at a caret position |
 
