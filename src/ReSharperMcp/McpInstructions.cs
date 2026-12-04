@@ -49,6 +49,7 @@ namespace ReSharperMcp
                   + "convert (property and method, method and indexer, auto-property, abstract class and interface, static and extension method, constructor to factory method, type to partial), "
                   + "invert_boolean (a boolean member renamed for the opposite meaning, its usages negated), "
                   + "copy_type (a copy of a type under a new name, in a new file), "
+                  + "move_type_to_outer_scope (a nested type out of its containing type), "
                   + "format_file (formatting or code cleanup of files), "
                   + "generate_members (a constructor or equality members), apply_quick_fix (a fix list_quick_fixes lists at a "
                   + "position), apply_suggestions (an inspection's fixes across a file) and "
