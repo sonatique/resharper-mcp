@@ -101,7 +101,8 @@ result names each. A file rewritten with the text it had before the edit is not 
 Studio before the edit. A commit soon after Visual Studio saved a file the change touches can be refused while Visual
 Studio reloads it (`EnsureWritableResult.CHANGES_DETECTED`, nothing written): tools commit through `PsiHelpers.Committed`,
 which throws `CommitRefused`, and `McpServerComponent` runs the call once more after 2 s. `dryRun` counts only for tools whose schema declares it. Only `rename_symbol`, `safe_delete`,
-`change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`, `adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol`, `pull_members_up`, `push_members_down`, `extract_interface`, `extract_superclass`, `encapsulate_field`, `make_static`, `make_non_static` and `fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` checks the saving.
+`change_signature`, `move_to_namespace`, `move_to_folder`, `move_to_file`, `adjust_namespaces`, `move_static_members`, `extract_method`, `inline_symbol`, `introduce_symbol`, `pull_members_up`, `push_members_down`, `extract_interface`, `extract_superclass`, `encapsulate_field`, `make_static`, `make_non_static`, `format_file`, `generate_members` and `fix_usings` are registered in Visual Studio; `tests/live_vs_edits.py` checks the saving.
+`complete_at` is not: in Visual Studio it lists the same items wherever the caret is.
 
 ## Tools
 

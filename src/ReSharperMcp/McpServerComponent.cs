@@ -147,7 +147,8 @@ namespace ReSharperMcp
                 && tool is not (RenameSymbolTool or FixUsingsTool or SafeDeleteTool or ChangeSignatureTool or MoveToNamespaceTool
                     or MoveToFolderTool or MoveToFileTool or AdjustNamespacesTool or MoveStaticMembersTool or ExtractMethodTool or InlineSymbolTool
                     or IntroduceSymbolTool or PullMembersUpTool or PushMembersDownTool
-                    or ExtractInterfaceTool or ExtractSuperclassTool or EncapsulateFieldTool or MakeStaticTool or MakeNonStaticTool))
+                    or ExtractInterfaceTool or ExtractSuperclassTool or EncapsulateFieldTool or MakeStaticTool or MakeNonStaticTool
+                    or FormatFileTool or GenerateMembersTool))
                 return;
 
             tools.Add(new ToolDefinition
