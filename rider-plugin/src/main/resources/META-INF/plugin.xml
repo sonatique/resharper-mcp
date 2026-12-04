@@ -58,6 +58,7 @@
       <li><b>move_instance_method</b>: Move Instance Method: an instance method moved to the type of a parameter, field or property (write)</li>
       <li><b>extract_class</b>: Extract Class: members moved to a new class the type holds in a field (write)</li>
       <li><b>transform_parameters</b>: Transform Parameters: parameters replaced by one of a new class or record (write)</li>
+      <li><b>inline_parameter</b>: Inline Parameter: a parameter removed, the value the calls pass put in the body (write)</li>
     </ul>
 
     <p>Supports C#, F#, VB, and any language with a ReSharper PSI implementation.</p>
