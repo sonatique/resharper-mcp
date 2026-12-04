@@ -45,6 +45,7 @@ namespace ReSharperMcp
                   + "parameter, field or property), extract_class (members moved to a new class the type holds in a field), "
                   + "transform_parameters (parameters replaced by one of a new class or record), "
                   + "inline_parameter (a parameter removed, the value the calls pass put in the body), "
+                  + "use_base_type (a type replaced with a base type or interface wherever the code allows), "
                   + "format_file (formatting or code cleanup of files), "
                   + "generate_members (a constructor or equality members), apply_quick_fix (a fix list_quick_fixes lists at a "
                   + "position), apply_suggestions (an inspection's fixes across a file) and "

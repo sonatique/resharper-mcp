@@ -59,6 +59,7 @@
       <li><b>extract_class</b>: Extract Class: members moved to a new class the type holds in a field (write)</li>
       <li><b>transform_parameters</b>: Transform Parameters: parameters replaced by one of a new class or record (write)</li>
       <li><b>inline_parameter</b>: Inline Parameter: a parameter removed, the value the calls pass put in the body (write)</li>
+      <li><b>use_base_type</b>: Use Base Type where Possible: a type replaced with a base type or interface wherever the code allows (write)</li>
     </ul>
 
     <p>Supports C#, F#, VB, and any language with a ReSharper PSI implementation.</p>
