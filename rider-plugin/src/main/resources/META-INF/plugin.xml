@@ -64,6 +64,7 @@
       <li><b>invert_boolean</b>: Invert Boolean: a boolean member renamed for the opposite meaning, its usages negated (write)</li>
       <li><b>copy_type</b>: Copy Type: a copy of a type under a new name, in a new file (write)</li>
       <li><b>move_type_to_outer_scope</b>: Move Type to Outer Scope: a nested type out of its containing type (write)</li>
+      <li><b>inline_class</b>: Inline Class: a class held in a field merged into the type holding it (write)</li>
     </ul>
 
     <p>Supports C#, F#, VB, and any language with a ReSharper PSI implementation.</p>
