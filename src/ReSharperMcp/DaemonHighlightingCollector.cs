@@ -5,6 +5,7 @@ using JetBrains.Application.Settings;
 using JetBrains.Application.Threading;
 using JetBrains.DocumentModel;
 using JetBrains.ProjectModel;
+using JetBrains.ReSharper.Daemon;
 using JetBrains.ReSharper.Feature.Services.Daemon;
 using JetBrains.ReSharper.Feature.Services.QuickFixes;
 using JetBrains.ReSharper.Psi;
@@ -153,6 +154,10 @@ namespace ReSharperMcp
             public void RunHeadless()
             {
                 DoHighlighting(DaemonProcessKind.VISIBLE_DOCUMENT, Commit);
+                // The global stages (unused non-private types and members, from the solution-wide analysis) run
+                // only in this kind of pass, which the editor starts once the analysis has the file's usages.
+                if (SolutionAnalysisService.GetInstance(Solution)?.UsageChecker != null)
+                    DoHighlighting(DaemonProcessKind.GLOBAL_WARNINGS, Commit);
             }
 
             // The committer: invoked once per stage with that stage's DaemonCommitContext. This is the ONLY

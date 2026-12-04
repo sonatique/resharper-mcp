@@ -366,6 +366,11 @@ Never show the notice from a tool (it is a modal `MessageBox`).
 - `reference.Resolve().ResolveErrorType` for unresolved references
 `ResolveErrorType` is in `JetBrains.ReSharper.Psi.Resolve`.
 
+Stages marked `GlobalAnalysisStage` (unused non-private types, members and parameters: `UnusedGlobalDeclarationStage`)
+run only in a `DaemonProcessKind.GLOBAL_WARNINGS` pass, which the editor starts after the visible one once the
+solution-wide analysis has the file's usages. `DaemonHighlightingCollector` runs that pass when the analysis has a
+usage checker.
+
 ### Solution-wide analysis results
 `SolutionAnalysisManager.IssueSet.AllIssues` holds the analysis' issues per file (`sourceFile.Ptr()`). Right after a
 change, `IsFileUpToDate` is still true for files the analysis has not reached yet (the callers of a changed member are

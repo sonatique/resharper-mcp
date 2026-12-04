@@ -2,7 +2,8 @@
 """Checks inspect_code on a disposable solution under git, then restores its files with git checkout.
 
 Needs a method 'method' taking one string parameter, declared in 'file' and called with a string literal from another
-file, in a solution open in the IDE with no unsaved edits. With solution-wide analysis on, the answers come from it.
+file, in a solution open in the IDE with no unsaved edits, and a public member of 'file' that nothing uses. With
+solution-wide analysis on, the answers come from it.
 
 Usage: python3 tests/live_inspect_code.py --solution McpEditTest --dir <solution folder>
            --file McpEditTest/Greeter.cs --method Greet
@@ -57,6 +58,7 @@ def main():
     before = call('inspect_code', minSeverity='error', wait=60)
     unknown = call('inspect_code', scope=['NoSuchProject'])
     one_file = call('inspect_code', scope=[args.file], minSeverity='hint')
+    unused = call('inspect_code', scope=[args.file], minSeverity='hint', inspectionIds=['UnusedMember'])
 
     # The callers in other files now pass a string to an int parameter: a type error, not an unresolved name.
     text = declaring.read_text(encoding='utf-8-sig')
@@ -77,6 +79,9 @@ def main():
          and (before.startswith('inspected ') or before.startswith('solution-wide analysis: 100% of files current'))),
         ('an unknown scope is refused', 'is not a project, folder or file' in unknown),
         ('a file scope inspects that file', one_file.startswith('inspected 1 file ')),
+        ('inspectionIds keeps only those ids', all(' UnusedMember.' in line for line in unused.splitlines()[1:]
+                                                   if line.startswith(args.file.split('/')[0]))),
+        ('with solution-wide analysis, an unused public member is found', not analysis or 'UnusedMember.Global' in unused),
         ('a waiting call streams its answer', after.startswith('inspected ') or after.startswith('solution-wide analysis: ')),
         ('a caller broken in another file is found', any(args.file.replace('/', '\\') not in line
                                                          and args.file not in line for line in broken)),
