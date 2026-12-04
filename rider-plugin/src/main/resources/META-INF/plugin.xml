@@ -70,6 +70,7 @@
       <li><b>convert_using</b>: Convert to Global Using and back: a using made global, or a global using made local (write)</li>
       <li><b>rename_file</b>: Rename File: a source file renamed in its project (write)</li>
       <li><b>safe_delete_folder</b>: Safe Delete on folders and files: deleted when nothing outside uses them (write)</li>
+      <li><b>apply_context_action</b>: the bulb menu's context actions at a caret or a selection, listed and run (write)</li>
     </ul>
 
     <p>Supports C#, F#, VB, and any language with a ReSharper PSI implementation.</p>
