@@ -61,6 +61,7 @@
       <li><b>inline_parameter</b>: Inline Parameter: a parameter removed, the value the calls pass put in the body (write)</li>
       <li><b>use_base_type</b>: Use Base Type where Possible: a type replaced with a base type or interface wherever the code allows (write)</li>
       <li><b>convert</b>: Convert: property and method, method and indexer, auto-property, abstract class and interface, static and extension method, constructor to factory method, type to partial (write)</li>
+      <li><b>invert_boolean</b>: Invert Boolean: a boolean member renamed for the opposite meaning, its usages negated (write)</li>
     </ul>
 
     <p>Supports C#, F#, VB, and any language with a ReSharper PSI implementation.</p>
