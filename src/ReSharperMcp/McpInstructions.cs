@@ -55,6 +55,7 @@ namespace ReSharperMcp
                   + "move_into_matching_files (each type into a file of its name), "
                   + "convert_using (a using made global, or a global using made local), "
                   + "rename_file (a source file renamed in its project), "
+                  + "safe_delete_folder (folders and files deleted when nothing outside uses them), "
                   + "format_file (formatting or code cleanup of files), "
                   + "generate_members (a constructor or equality members), apply_quick_fix (a fix list_quick_fixes lists at a "
                   + "position), apply_suggestions (an inspection's fixes across a file) and "

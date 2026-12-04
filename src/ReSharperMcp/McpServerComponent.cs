@@ -129,6 +129,7 @@ namespace ReSharperMcp
             RegisterTool(new MoveIntoMatchingFilesTool(solution, components), shellLocks, solution, tools, handlers);
             RegisterTool(new ConvertUsingTool(solution, components), shellLocks, solution, tools, handlers);
             RegisterTool(new RenameFileTool(solution, components), shellLocks, solution, tools, handlers);
+            RegisterTool(new SafeDeleteFolderTool(solution, components), shellLocks, solution, tools, handlers);
             RegisterTool(new GetDiagnosticsTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new InspectCodeTool(solution), shellLocks, solution, tools, handlers);
             RegisterTool(new ListQuickFixesTool(solution), shellLocks, solution, tools, handlers);
@@ -162,7 +163,7 @@ namespace ReSharperMcp
                     or MoveToFolderTool or MoveToFileTool or AdjustNamespacesTool or MoveStaticMembersTool or ExtractMethodTool or InlineSymbolTool
                     or IntroduceSymbolTool or PullMembersUpTool or PushMembersDownTool
                     or ExtractInterfaceTool or ExtractSuperclassTool or EncapsulateFieldTool or MakeStaticTool or MakeNonStaticTool
-                    or FormatFileTool or GenerateMembersTool or ApplyQuickFixTool or ApplySuggestionsTool or MoveInstanceMethodTool or ExtractClassTool or TransformParametersTool or InlineParameterTool or UseBaseTypeTool or ConvertTool or InvertBooleanTool or CopyTypeTool or MoveTypeToOuterScopeTool or InlineClassTool or ChangeNullabilityTool or MoveIntoMatchingFilesTool or ConvertUsingTool or RenameFileTool))
+                    or FormatFileTool or GenerateMembersTool or ApplyQuickFixTool or ApplySuggestionsTool or MoveInstanceMethodTool or ExtractClassTool or TransformParametersTool or InlineParameterTool or UseBaseTypeTool or ConvertTool or InvertBooleanTool or CopyTypeTool or MoveTypeToOuterScopeTool or InlineClassTool or ChangeNullabilityTool or MoveIntoMatchingFilesTool or ConvertUsingTool or RenameFileTool or SafeDeleteFolderTool))
                 return;
 
             tools.Add(new ToolDefinition
