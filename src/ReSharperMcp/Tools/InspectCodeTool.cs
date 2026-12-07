@@ -154,12 +154,15 @@ namespace ReSharperMcp.Tools
         {
             var configuration = SolutionAnalysisConfiguration.GetInstance(_solution);
             if (configuration == null || !configuration.Enabled.Value)
-                return (null, $"solution-wide analysis is off in {Host.Name}; with it on, inspect_code answers at once");
+                return (null, $"solution-wide analysis is off in {Host.Name}; with it on, inspect_code answers at once, "
+                              + "and unused non-private code is reported");
             if (!configuration.Loaded.Value)
-                return (null, "solution-wide analysis is still loading");
+                return (null, "solution-wide analysis is still loading; unused non-private code is reported once it has loaded");
             // The analysis keeps errors and warnings only.
             if (minSeverity < Severity.WARNING)
-                return (null, null);
+                return (null, SolutionAnalysisService.GetInstance(_solution)?.UsageChecker != null
+                    ? "solution-wide analysis is on: unused non-private code is reported"
+                    : "solution-wide analysis has no usages yet: unused non-private code is not reported");
             if (minSeverity == Severity.WARNING && configuration.WarningsMode.Value == SweaWarningsMode.DoNotShowAndDoNotRun)
                 return (null, "solution-wide analysis does not collect warnings (its warnings setting)");
 

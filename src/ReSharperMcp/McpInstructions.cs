@@ -28,6 +28,9 @@ namespace ReSharperMcp
             + "a faster check of the files themselves (changedSince: '<git ref>' or changed: true checks every changed "
             + "file). inspect_code without minSeverity lists warnings too; inspectionIds keeps the ids that start with "
             + "those given, e.g. 'Unused' for unused code, with minSeverity 'hint'.\n"
+            + "- Unused code: inspect_code on the projects, minSeverity 'hint', inspectionIds ['Unused']; public and "
+            + "internal code is reported only while solution-wide analysis is on, which the answer states. Unused "
+            + "references: remove_unused_references with dryRun.\n"
             + "- find_usages prints rg-style 'path:line: code' lines; mode 'files' lists only the files.\n"
             + (Host.IsVisualStudio
                 ? "- Edits: rename_symbol (semantic, solution-wide; try dryRun first), safe_delete (refuses while "
